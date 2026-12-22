@@ -1,6 +1,6 @@
 # E11 Pilot — Empirical Results & Scientific Interpretation
 
-**Theory:** Computational Theory of Consciousness (*Synthesis v2.5*, *Experimental Annex v1.1*)  
+**Theory:** Computational Theory of Consciousness (*Synthesis v2.6*, *Experimental Annex v1.1*)  
 **Author:** Mario R. Carbonell Martínez  
 **Date:** December 22, 2026  
 **Compute:** Modal A10G (24 GB VRAM), `bfloat16`, deterministic activation extraction (`temp=0`).  
