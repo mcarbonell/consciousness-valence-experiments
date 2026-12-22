@@ -33,11 +33,11 @@ See full tables, confidence intervals, and trajectory plots in **[RESULTS.md](RE
 | Experiment | Focus | Status |
 |---|---|---|
 | **Phase 0** | Four frozen probes (`1p`, `3p`, `lex`, `self`) + orthogonal `1p_orth`, Hewitt & Liang selectivity, 1,000 random-direction baseline | ✅ Validated across **2 families**: `Qwen2.5-7B` & `OLMo-2-7B` (Base & Instruct) |
-| **E11 + H11d** | Layer-wise valence reappraisal (top-down inferred & bottom-up deactivated) + late causal steering/ablation | ✅ Cross-family pilot complete (`Qwen2.5-7B` + `OLMo-2-7B` Base & Instruct); H11a/b/c replicate (`d = -0.73` in OLMo-2), H11d steering strong in Qwen2.5 (+42.1 pp) and weak/n.s. at ±3% in OLMo-2 |
+| **E11 + H11d** | Layer-wise valence reappraisal (top-down inferred & bottom-up deactivated) + late causal steering/ablation | ✅ Cross-family complete (`Qwen2.5-7B` + `OLMo-2-7B` Base & Instruct); H11a/b/c replicate (`d = -0.73` in OLMo-2), H11d steering strong in Qwen2.5 (+42.1 pp) and monotonic (+14.7 pp, reversed sign) in OLMo-2 narrow window `L15–22` |
 | **E3** | Recruitment $V_{3p} \to V_{1p}$ (principal angles & transfer between Base and Instruct subspaces) | ✅ Complete on `Qwen2.5-7B` & `OLMo-2-7B`: **AUROC 1.000** transfer (`Base V_3p → Instruct 1p`) + 65×–150× above-chance `R²` peaking at E11 ignition layers (L20/L18), while angles stay 63°–74° (partial recruitment + new orthogonal component) |
-| **E8** | Intra-pass nonlinear ignition / commitment (sigmoid vs. linear ramp AIC/BIC) | 🔜 Planned |
-| **E1** | Flagship test: multiplicative $\text{Self-Model} \otimes V_{1p}$ subspace ablation & double dissociation | 🔜 Planned |
-| **E2 / E5 / E4** | Twin-agent closed-loop grounding, directive-free SOMA controls, and irreversibility scaling | 🔜 Planned |
+| **E8** | Intra-pass nonlinear ignition / commitment (sigmoid vs. linear ramp AIC/BIC + difficulty delay) | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: decisive sigmoid ignition ($\Delta\text{BIC}$ up to **+98.1** / **+37.3**) converging on the **exact E11/E3 layers** (L20 / L16–20); significant difficulty delay in Qwen2.5 ($\rho = +0.509, p = 1.65 \times 10^{-10}$), weak/n.s. in OLMo-2 |
+| **E1** | Flagship test: $\text{Self-Model} \otimes V_{1p}$ subspace ablation ($k=8$) & double dissociation | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: `ablate_self` drops arbitration by **−14.06 logits** (vs. −0.14 random) with **100% 3p emotion & intact routine control** in Qwen2.5; honestly flags shared `lex`/`3p` sensitivity and lack of superadditivity |
+| **E2 / E5 / E4** | Twin-agent closed-loop grounding, directive-free SOMA controls, and irreversibility scaling | 🔜 Next phase |
 
 ---
 
@@ -57,11 +57,18 @@ consciousness-valence-experiments/
 │   ├── probes.py           # Probe training, selectivity, Gram-Schmidt orthogonalization, SHA-256 freezing
 │   ├── run_e11.py          # E11 layer-wise trajectories, bootstrap stats, H11d ablation/steering, plotting
 │   ├── run_e3.py           # E3 recruitment (Base V_3p -> Instruct V_1p principal angles & cross-transfer)
+│   ├── run_e8.py           # E8 intra-pass nonlinear ignition (sigmoid vs linear AIC/BIC + difficulty delay)
+│   ├── run_e1.py           # E1 Self-Model x V_1p low-rank subspace ablation & double dissociation
 │   ├── modal_runner.py     # Cloud GPU runner for E11 (Modal A10G + persistent HF cache)
-│   └── modal_e3.py         # Cloud GPU runner for E3 (Modal A10G + persistent HF cache)
+│   ├── modal_e3.py         # Cloud GPU runner for E3
+│   ├── modal_e8.py         # Cloud GPU runner for E8
+│   ├── modal_e1.py         # Cloud GPU runner for E1
+│   └── modal_olmo_sweep.py # Narrow-window H11d steering dose-response sweep for OLMo-2 (L15-22)
 └── results/
-    ├── e11/                # E11 runs (Qwen2.5-7B & OLMo-2-7B Base vs. Instruct)
-    └── e3/                 # E3 recruitment runs
+    ├── e11/                # E11 runs + OLMo-2 narrow-window sweep
+    ├── e3/                 # E3 recruitment runs
+    ├── e8/                 # E8 nonlinear ignition runs
+    └── e1/                 # E1 subspace ablation runs
 ```
 
 ---

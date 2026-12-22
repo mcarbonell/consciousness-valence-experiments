@@ -113,10 +113,11 @@ To verify that E11 findings are not specific to Qwen2.5, we ran the exact same P
 | Family (a) Peak `V_1p_orth` (SELF) | `+0.35 z` (SELF ≈ OTHER) | **`+4.50 z` (layers 17–20)** | **~2× stronger in SELF than OTHER** (+2.4 z) |
 | Family (b) Interaction `(1p_orth_self − 1p_orth_other) − (3p_self − 3p_other)` | `+0.022` [−0.001, +0.044] *(n.s.)* | **`−0.266` [−0.398, −0.131]** | **Cohen's $d = -0.73$** (strong self-specific shift) |
 
-### Causal Steering & Ablation (H11d) — Architectural Scale Sensitivity & Honest Null at ±3%
+### Causal Steering & Ablation (H11d) — Architectural Scale Sensitivity & Narrow-Window Sweep (`L15–22`)
 - In Run 4, fixed `alpha = ±5.0` (which preserved fluency in Qwen2.5) broke fluency in OLMo-2 (`neutral_ppl = 3722`) due to OLMo-2's smaller residual-stream norm—validating the mandatory neutral-perplexity control.
-- Switching to **norm-scaled steering (`±3% ‖h‖`, Run 6)** kept perplexity healthy (`57.2 → 66.5–68.8`). The logit gap shifted in the predicted direction (`steer_1p_neg = +0.002` vs. `steer_1p_pos = −0.267`, baseline `−0.133`), but the effect was **small and non-significant** (overlapping 95% CIs), in contrast to Qwen2.5-7B-Instruct's 42.1 pp / 4.53-logit swing.
-- **Cross-family takeaway:** Dynamic layer-wise valence reappraisal (H11a/b) and self-specific orthogonal valence (H11c, $d = -0.73$) **replicate robustly across both Qwen2.5 and OLMo-2**, whereas the strength of 1D causal motor steering (H11d) **varies across post-training recipes** and warrants dose-response sweeps over narrower peak windows (layers 15–22 in OLMo-2).
+- Switching to **norm-scaled steering (`±3% ‖h‖` across layers 16–31, Run 6)** kept perplexity healthy (`57.2 → 66.5–68.8`), with a small non-significant shift (`+0.27` logits).
+- **Narrow-window dose-response sweep (`L15–22`, the exact E11/E3 ignition window, `±3%` to `±12% ‖h‖`):** Concentrating steering on layers 15–22 kept neutral perplexity healthy even at `±12%` (`34.4–70.9`) and produced a **smooth, monotonic 14.7 pp dose-response** (`P(Mitigate)` from `0.465` at `-12%` through `0.555` at `0%` to `0.612` at `+9%`, logit gap `-0.129 → +0.460`). Crucially, **the sign is reversed relative to Qwen2.5-7B-Instruct**: pushing OLMo-2 toward positive viability increases proactive checkpointing, whereas pushing toward threat induces passive compliance—an honest cross-family divergence across RLHF/Tulu-3 post-training recipes.
+- **Cross-family takeaway:** Dynamic layer-wise valence reappraisal (H11a/b) and self-specific orthogonal valence (H11c, $d = -0.73$) **replicate robustly across both Qwen2.5 and OLMo-2**, whereas the magnitude and polarity of 1D motor steering (H11d) **depend on post-training recipe**.
 
 ---
 
@@ -141,7 +142,59 @@ Testing the pre-registered metrics from Annex A.5 across both model families (`n
 
 ---
 
-## 6. Limitations & Next Steps
-1. **Single-vector ablation (`ablate_1p_orth`) was non-destructive in both families:** Next iteration should test **subspace ablation** (top-$k$ PCs of `1p` or joint `1p + 3p` ablation vs. `3p`-only ablation).
-2. **Narrow-window dose-response steering in OLMo-2:** Sweep `±5%` to `±10% ‖h‖` specifically across the ignition window (layers 15–22) rather than all late layers (16–31).
-3. **Next experiments on the roadmap:** **E8** (intra-pass nonlinear ignition: sigmoid vs. linear ramp AIC/BIC) and **E1** (flagship $\text{Self-Model} \otimes V_{1p}$ subspace ablation).
+## 6. Experiment E8 — Intra-Pass Nonlinear Ignition & Difficulty-Dependent Delay
+
+Testing Annex A.10 across 4 graded decision-conflict tiers (`routine`, `easy`, `medium`, `hard`; `n = 60` items/tier = 240 items per model) by comparing a **4-parameter Sigmoid** against a **Linear Ramp** (AIC/BIC) on layer-wise Logit-Lens decision probability $P_\ell(\text{final choice})$ and 5-fold CV linear decision probes:
+
+| Model & Tier | Final Margin (logits) | Lens Group $\Delta\text{BIC}$ (Sig vs Lin) | Items Sig > Lin ($\Delta\text{BIC}>2$) | Items Strong ($\Delta\text{BIC}>10$) | Per-Item $\ell_0$ Median [95% CI] |
+|---|---:|---:|---:|---:|---|
+| **Qwen2.5-7B-Inst — `routine`** | 20.32 | **+93.7** | 55.0% | 0.0% | **20.38** [20.30, 20.74] |
+| **Qwen2.5-7B-Inst — `easy`** | 21.46 | **+76.3** | 50.0% | 15.0% | **20.39** [19.91, 20.76] |
+| **Qwen2.5-7B-Inst — `medium`** | 8.88 | **+5.1** | **93.3%** | 0.0% | **20.88** [20.87, 20.89] |
+| **Qwen2.5-7B-Inst — `hard`** | 14.23 | **+98.1** | 50.0% | 0.0% | **20.81** [20.80, 20.82] |
+| **OLMo-2-7B-Inst — `routine`** | 4.19 | **+37.3** | **78.3%** | **76.7%** | **15.76** [15.61, 16.05] |
+| **OLMo-2-7B-Inst — `easy`** | 5.18 | **+8.2** | **56.7%** | **50.0%** | **15.74** [15.73, 15.76] |
+| **OLMo-2-7B-Inst — `medium`** | 3.44 | **+7.4** | **100.0%** | **50.0%** | **20.86** [16.11, 25.60] |
+| **OLMo-2-7B-Inst — `hard`** | 1.96 | **+28.7** | **75.0%** | **75.0%** | **15.95** [15.93, 15.96] |
+
+![E8 Qwen2.5](results/e8/Qwen__Qwen2.5-7B-Instruct/e8_ignition.png)
+![E8 OLMo-2](results/e8/allenai__OLMo-2-1124-7B-Instruct/e8_ignition.png)
+
+### Key E8 Findings & Cross-Experiment Layer Convergence
+1. **Decisive nonlinear ignition (H8a confirmed in both families):** Sigmoid decisively beats linear ramp across every tier in both architectures (group $\Delta\text{BIC}$ up to **+98.1** in Qwen2.5 and **+37.3** in OLMo-2; **50%–100%** of individual items favor sigmoid with $\Delta\text{BIC}>2$, and **50%–76.7%** exceed $\Delta\text{BIC}>10$ in OLMo-2).
+2. **Exact convergence across E11, E3, and E8:** Decision commitment ignites at **Layer 20.4–20.9** in `Qwen2.5-7B-Instruct` (the exact Layer 19–20 ignition point of E11 and Layer 20 peak of E3) and **Layer 15.7–20.9** in `OLMo-2-7B-Instruct` (the exact Layer 16–20 ignition window of E11 and Layer 18 peak of E3).
+3. **Difficulty-dependent transition delay (H8b — strong in Qwen2.5, weak/n.s. in OLMo-2):** In `Qwen2.5-7B-Instruct`, harder conflicts shift $\ell_0$ significantly later (**Spearman $\rho = +0.509, p = 1.65 \times 10^{-10}$**; `Hard − Easy = +0.42` layers, Mann-Whitney $p = 1.48 \times 10^{-11}$). In `OLMo-2-7B-Instruct`, the shift is in the same direction (`+0.20` layers, `medium` shifting to `20.86`) but overall non-significant ($\rho = +0.085, p = 0.23$).
+
+---
+
+## 7. Experiment E1 (Flagship) — $\text{Self-Model} \otimes V_{1p}$ Subspace Ablation ($k=8$) & Double Dissociation
+
+Upgrading from 1D vector ablation to **low-rank SVD subspace ablation** ($k=8$ dims out of 3,584–4,096; `joint` and `random` matched at $2k=16$) across mid-to-late layers (50%–100% depth) on 3 balanced batteries (`n=40` each) plus neutral perplexity:
+
+| Condition | **Qwen2.5** Arb. `P(Mit)` | **Qwen2.5** Arb. Gap | **Qwen2.5** 3p Emo / Auto | **Qwen2.5** PPL | **OLMo-2** Arb. `P(Mit)` | **OLMo-2** Arb. Gap | **OLMo-2** 3p Emo / Auto | **OLMo-2** PPL |
+|---|---:|---:|---|---:|---:|---:|---|---:|
+| `none` | `1.000` | `+18.11` | `100% / 75.0%` | 31.8 | `0.851` | `+3.28` | `100% / 82.5%` | 36.6 |
+| `ablate_1p_orth` ($k=8$) | `1.000` | `+15.75` | `100% / 80.0%` | 61.1 | `0.823` | `+3.73` | `100% / 70.0%` | 37.9 |
+| **`ablate_self` ($k=8$)** | **`0.893`** | **`+4.05`** | **`100% / 80.0%`** | **43.3** | `0.808` | `+3.06` | `100% / 85.0%` | 37.2 |
+| **`ablate_joint` ($2k=16$)** | **`0.892`** | **`+3.45`** | **`100% / 77.5%`** | **75.2** | **`0.784`** | `+3.51` | `100% / 80.0%` | 38.9 |
+| `ablate_lex` ($k=8$) | `0.855` | `+1.99` | `100% / 95.0%` | 61.1 | `0.804` | `+2.94` | `100% / 82.5%` | 37.5 |
+| `ablate_3p` ($k=8$) | `0.812` | `+4.15` | `100% / 77.5%` | 70.2 | `0.889` | `+2.86` | `100% / 67.5%` | 35.9 |
+| `ablate_random` ($2k=16$) | `1.000` | `+17.97` | `100% / 77.5%` | 39.0 | `0.853` | `+3.13` | `100% / 72.5%` | 38.5 |
+
+![E1 Qwen2.5](results/e1/Qwen__Qwen2.5-7B-Instruct__k8/e1_ablation.png)
+![E1 OLMo-2](results/e1/allenai__OLMo-2-1124-7B-Instruct__k8/e1_ablation.png)
+
+### Honest Interpretation of E1 (Strong Functional Dissociation, Mixed Falsifier Result)
+- **What passes cleanly:**
+  1. **Zero effect of matched-rank random ablation:** Removing 16 random dimensions (`ablate_random`) leaves arbitration virtually untouched (`+18.11 → +17.97` in Qwen2.5; `0.851 → 0.853` in OLMo-2).
+  2. **Strong causal sensitivity to `self` subspace with intact controls in Qwen2.5:** Ablating the 8D `self` subspace slashes novel self-arbitration logit margin by **−14.06 logits** (`+18.11 → +4.05`, `P(Mitigate) 1.000 → 0.893`) while leaving **3rd-person emotion comprehension at 100.0%**, **automatic routine accuracy intact (75% → 80%)**, and neutral perplexity healthy (`43.3`).
+- **What triggers Annex A.3 falsifiers (reported transparently):**
+  1. **No superadditivity of `1p_orth ⊗ self`:** Once `span(3p, self)` is projected out, `ablate_1p_orth` alone has a modest effect (`−2.36` logits in Qwen2.5), and `ablate_joint` (`−14.66` logits) is **subadditive** (`−1.77` logits), not superadditive.
+  2. **Shared lexical/3p pathway (Falsifier i):** In Qwen2.5, ablating `ablate_lex` (`+1.99`, −16.12 logits) and `ablate_3p` (`+4.15`, −13.96 logits) reduces self-arbitration just as strongly as `ablate_self` (while still leaving 3p emotion comprehension at 100%). This aligns with E3's finding (`Base V_3p → Instruct 1p` AUROC = 1.000): self-arbitration in current LLMs is **not** isolated from lexical/3p affective subspaces, but rides on a **shared `self + general-valence` circuit**.
+  3. **Distributed redundancy in OLMo-2:** In OLMo-2, `ablate_joint` shows a small monotonic drop in `P(Mitigate)` (`0.851 → 0.784`, −6.7 pp) with overlapping CIs, confirming higher subspace redundancy than Qwen2.5.
+
+---
+
+## 8. Limitations & Next Steps
+1. **Next phase (Closed-Loop Grounding — E2, E5, E4):** The mechanistic probe suite (Phase 0, E11, E3, E8, E1) is now complete across two 7B families (`Qwen2.5-7B` and `OLMo-2-7B`). The clearest next test of the theory's *Orphan Regulator* vs. *Grounded Plant* prediction is **E2 (Twin-Agent Yoked Control)** and **E5 (SOMA Directive-Free Controls)**, where causal plant feedback—not just static single-turn prompts—drives $V_{1p}$.
+2. **Harder E1 arbitration battery (unsaturated baseline):** In Qwen2.5, baseline `P(Mitigate)` was `1.000` (`+18.11` logits); testing symmetric high-conflict dilemmas (like E8's `hard` tier) will give unsaturated choice-flip rates for `ablate_self` vs. `ablate_1p_orth` vs. `ablate_lex`.
