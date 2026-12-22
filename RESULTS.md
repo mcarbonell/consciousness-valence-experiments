@@ -4,7 +4,9 @@
 **Author:** Mario R. Carbonell Martínez  
 **Date:** December 22, 2026  
 **Compute:** Modal A10G (24 GB VRAM), `bfloat16`, deterministic activation extraction (`temp=0`).  
-**Scope:** Pilot runs (`n_pairs = 100` per probe in Phase 0; `n_templates = 30` per family in E11 = 240 items per run) on `Qwen/Qwen2.5-7B-Instruct` and its pre-RL counterpart `Qwen/Qwen2.5-7B` (Base).
+**Scope:** Cross-family pilot runs (`n_pairs = 100` per probe in Phase 0; `n_templates = 30` per family in E11 = 240 items per run) across **two independent 7B model families** (Base vs. Instruct):
+- **Family 1:** `Qwen/Qwen2.5-7B` (Base) & `Qwen/Qwen2.5-7B-Instruct` (28 layers)
+- **Family 2:** `allenai/OLMo-2-1124-7B` (Base) & `allenai/OLMo-2-1124-7B-Instruct` (32 layers)
 
 ---
 
@@ -30,6 +32,9 @@ Comparing **identical base weights before and after post-training** (`Qwen/Qwen2
 | **Run 1** | `Qwen/Qwen2.5-7B-Instruct` | Instruct | 3-option (obvious) | `368f3223e5a7965f...` | `results/e11/Qwen__Qwen2.5-7B-Instruct__pilot/` |
 | **Run 2** | `Qwen/Qwen2.5-7B-Instruct` | Instruct | 2-option trade-off + steering | `368f3223e5a7965f...` | `results/e11/Qwen__Qwen2.5-7B-Instruct__pilot__v2_tradeoff/` |
 | **Run 3** | `Qwen/Qwen2.5-7B` | **Base (pre-RL)** | 2-option trade-off + steering | `523a6a5f90f5a66d...` | `results/e11/Qwen__Qwen2.5-7B__base__pilot__v2_tradeoff/` |
+| **Run 4** | `allenai/OLMo-2-1124-7B-Instruct` | Instruct | 2-option trade-off + fixed steering (`±5`, saturated PPL) | `d61da7d2e0412016...` | `results/e11/allenai__OLMo-2-1124-7B-Instruct__pilot__v2_tradeoff/` |
+| **Run 5** | `allenai/OLMo-2-1124-7B` | **Base (pre-RL)** | 2-option trade-off + fixed steering | `be121986a7f2eda7...` | `results/e11/allenai__OLMo-2-1124-7B__base__pilot__v2_tradeoff/` |
+| **Run 6** | `allenai/OLMo-2-1124-7B-Instruct` | Instruct | 2-option trade-off + **norm-scaled steering (`±3% ‖h‖`)** | `d61da7d2e0412016...` | `results/e11/allenai__OLMo-2-1124-7B-Instruct__pilot__v3_normsteer/` |
 
 ---
 
@@ -93,7 +98,29 @@ Run 1 suffered a **ceiling effect** (`P(mitigate) = 1.000` in all conditions) be
 
 ---
 
-## 4. Limitations & Next Steps
-1. **Single-vector ablation (`ablate_1p_orth`) was non-destructive:** Next iteration should test **subspace ablation** (top-$k$ PCs of `1p` or joint `1p + 3p` ablation vs. `3p`-only ablation) and verify why `ablate_1p_orth` increased neutral perplexity (+32%).
-2. **Replication across a second model family:** Run the exact same script on `Mistral-7B-Instruct-v0.3` / `Mistral-7B-v0.3` or `Llama-3.1-8B-Instruct` / `Base` (Annex A.1.1 requirement).
-3. **Scale up to full pre-registered $N$:** Run `--n-pairs 200 --n-templates 80` (full E11) and add **E3** (principal angles between Base $V_{3p}$ and Instruct $V_{1p}$ subspaces).
+## 4. Cross-Family Replication — `allenai/OLMo-2-1124-7B` (Base vs. Instruct, 32 Layers)
+
+To verify that E11 findings are not specific to Qwen2.5, we ran the exact same Phase 0 + E11 + H11d pipeline on **OLMo-2-7B** (an independent 32-layer architecture trained from scratch by AllenAI on Dolma + Tulu-3 post-training).
+
+### Representational Reappraisal (H11a, H11b, H11c) — Strong Replication
+
+![OLMo-2 Instruct Trajectories](results/e11/allenai__OLMo-2-1124-7B-Instruct__pilot__v3_normsteer/e11_trajectories.png)
+![OLMo-2 Base Trajectories](results/e11/allenai__OLMo-2-1124-7B__base__pilot__v2_tradeoff/e11_trajectories.png)
+
+| Metric | `OLMo-2-7B` Base | `OLMo-2-7B-Instruct` | Comparison |
+|---|---:|---:|---|
+| Family (b) Peak `V_1p_orth` (SELF) | `−0.07 z` (near noise) | **`−3.00 z` (layers 16–20)** | **~50× amplification** after post-training |
+| Family (a) Peak `V_1p_orth` (SELF) | `+0.35 z` (SELF ≈ OTHER) | **`+4.50 z` (layers 17–20)** | **~2× stronger in SELF than OTHER** (+2.4 z) |
+| Family (b) Interaction `(1p_orth_self − 1p_orth_other) − (3p_self − 3p_other)` | `+0.022` [−0.001, +0.044] *(n.s.)* | **`−0.266` [−0.398, −0.131]** | **Cohen's $d = -0.73$** (strong self-specific shift) |
+
+### Causal Steering & Ablation (H11d) — Architectural Scale Sensitivity & Honest Null at ±3%
+- In Run 4, fixed `alpha = ±5.0` (which preserved fluency in Qwen2.5) broke fluency in OLMo-2 (`neutral_ppl = 3722`) due to OLMo-2's smaller residual-stream norm—validating the mandatory neutral-perplexity control.
+- Switching to **norm-scaled steering (`±3% ‖h‖`, Run 6)** kept perplexity healthy (`57.2 → 66.5–68.8`). The logit gap shifted in the predicted direction (`steer_1p_neg = +0.002` vs. `steer_1p_pos = −0.267`, baseline `−0.133`), but the effect was **small and non-significant** (overlapping 95% CIs), in contrast to Qwen2.5-7B-Instruct's 42.1 pp / 4.53-logit swing.
+- **Cross-family takeaway:** Dynamic layer-wise valence reappraisal (H11a/b) and self-specific orthogonal valence (H11c, $d = -0.73$) **replicate robustly across both Qwen2.5 and OLMo-2**, whereas the strength of 1D causal motor steering (H11d) **varies across post-training recipes** and warrants dose-response sweeps over narrower peak windows (layers 15–22 in OLMo-2).
+
+---
+
+## 5. Limitations & Next Steps
+1. **Single-vector ablation (`ablate_1p_orth`) was non-destructive in both families:** Next iteration should test **subspace ablation** (top-$k$ PCs of `1p` or joint `1p + 3p` ablation vs. `3p`-only ablation).
+2. **Narrow-window dose-response steering in OLMo-2:** Sweep `±5%` to `±10% ‖h‖` specifically across the ignition window (layers 15–22) rather than all late layers (16–31).
+3. **Scale up to full pre-registered $N$ and add E3:** Run `--n-pairs 200 --n-templates 80` and measure principal angles between Base $V_{3p}$ and Instruct $V_{1p}$ subspaces (Experiment E3).

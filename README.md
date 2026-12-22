@@ -30,8 +30,8 @@ See full tables, confidence intervals, and trajectory plots in **[RESULTS.md](RE
 
 | Experiment | Focus | Status |
 |---|---|---|
-| **Phase 0** | Four frozen probes (`1p`, `3p`, `lex`, `self`) + orthogonal `1p_orth`, Hewitt & Liang selectivity, 1,000 random-direction baseline | ✅ Implemented & validated (`Qwen2.5-7B` Base & Instruct) |
-| **E11 + H11d** | Layer-wise valence reappraisal (top-down inferred & bottom-up deactivated) + late causal steering/ablation | ✅ Pilot complete on `Qwen2.5-7B` (Base & Instruct); second-family replication next |
+| **Phase 0** | Four frozen probes (`1p`, `3p`, `lex`, `self`) + orthogonal `1p_orth`, Hewitt & Liang selectivity, 1,000 random-direction baseline | ✅ Validated across **2 families**: `Qwen2.5-7B` & `OLMo-2-7B` (Base & Instruct) |
+| **E11 + H11d** | Layer-wise valence reappraisal (top-down inferred & bottom-up deactivated) + late causal steering/ablation | ✅ Cross-family pilot complete (`Qwen2.5-7B` + `OLMo-2-7B` Base & Instruct); H11a/b/c replicate (`d = -0.73` in OLMo-2), H11d steering strong in Qwen2.5 (+42.1 pp) and weak/n.s. at ±3% in OLMo-2 |
 | **E3** | Recruitment $V_{3p} \to V_{1p}$ (principal angles & transfer between Base and Instruct subspaces) | 🔜 Next |
 | **E8** | Intra-pass nonlinear ignition / commitment (sigmoid vs. linear ramp AIC/BIC) | 🔜 Planned |
 | **E1** | Flagship test: multiplicative $\text{Self-Model} \otimes V_{1p}$ subspace ablation & double dissociation | 🔜 Planned |

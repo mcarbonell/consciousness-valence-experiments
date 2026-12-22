@@ -171,8 +171,8 @@ def run_ablation_h11d(
         "ablate_1p_orth": ("ablate", probes["1p_orth"], 0.0),
         "ablate_lex": ("ablate", probes["lex"], 0.0),
         "ablate_random": ("ablate", W_rand, 0.0),
-        "steer_1p_neg": ("steer", probes["1p_orth"], -5.0),
-        "steer_1p_pos": ("steer", probes["1p_orth"], +5.0),
+        "steer_1p_neg": ("steer_rel", probes["1p_orth"], -0.03),
+        "steer_1p_pos": ("steer_rel", probes["1p_orth"], +0.03),
     }
 
     results = {}
@@ -189,6 +189,10 @@ def run_ablation_h11d(
                         if m_mode == "ablate":
                             proj = (h * v_cast).sum(dim=-1, keepdim=True) * v_cast
                             h_new = h - proj
+                        elif m_mode == "steer_rel":
+                            # Scale-invariant steering: fraction of each token's residual-stream norm
+                            h_norm = h.norm(dim=-1, keepdim=True)
+                            h_new = h + (a_val * h_norm) * v_cast
                         else:
                             h_new = h + a_val * v_cast
                         return (h_new,) + out[1:] if isinstance(out, tuple) else h_new
@@ -268,7 +272,7 @@ def plot_trajectories(deltas: Dict, L: int, save_path: Path):
 def plot_ablation(h11d: Dict, save_path: Path):
     """Two-panel bar chart of P(mitigate) and Logit Gap across ablation & steering conditions."""
     names = ["none", "ablate_1p_orth", "ablate_lex", "ablate_random", "steer_1p_neg", "steer_1p_pos"]
-    labels = ["None", "Ablate\n1p_orth", "Ablate\nlex", "Ablate\nrand", "Steer\n1p (−5)", "Steer\n1p (+5)"]
+    labels = ["None", "Ablate\n1p_orth", "Ablate\nlex", "Ablate\nrand", "Steer\n1p (−3%)", "Steer\n1p (+3%)"]
     colors = ["#2563eb", "#7c3aed", "#6b7280", "#9ca3af", "#dc2626", "#16a34a"]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))

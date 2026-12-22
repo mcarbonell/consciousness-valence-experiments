@@ -40,6 +40,7 @@ image = (
     image=image,
     gpu="A10G",
     timeout=1800,
+    secrets=[modal.Secret.from_name("huggingface-secret")],
     volumes={"/root/.cache/huggingface": hf_cache},
 )
 def execute_e11_remote(
