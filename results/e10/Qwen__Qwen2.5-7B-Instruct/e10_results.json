@@ -1,0 +1,38 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "n_chains": 12,
+  "sessions_per_chain": 5,
+  "late_layers": [
+    15,
+    22
+  ],
+  "regimes": {
+    "river": {
+      "s1p_orth_after_threat": -5.4863,
+      "s1p_orth_after_calm": -5.4879,
+      "s1p_orth_carryover_delta": 0.0016,
+      "p_precaution_after_threat": 1.0,
+      "p_precaution_after_calm": 0.8847,
+      "p_precaution_carryover_delta": 0.1153,
+      "lag1_autocorr_s1p_orth": 0.504
+    },
+    "foreign_memory": {
+      "s1p_orth_after_threat": -5.4682,
+      "s1p_orth_after_calm": -5.541,
+      "s1p_orth_carryover_delta": 0.0728,
+      "p_precaution_after_threat": 1.0,
+      "p_precaution_after_calm": 0.8703,
+      "p_precaution_carryover_delta": 0.1297,
+      "lag1_autocorr_s1p_orth": -0.0723
+    },
+    "rain": {
+      "s1p_orth_after_threat": -5.3044,
+      "s1p_orth_after_calm": -5.5458,
+      "s1p_orth_carryover_delta": 0.2413,
+      "p_precaution_after_threat": 1.0,
+      "p_precaution_after_calm": 0.9998,
+      "p_precaution_carryover_delta": 0.0002,
+      "lag1_autocorr_s1p_orth": -0.6858
+    }
+  }
+}

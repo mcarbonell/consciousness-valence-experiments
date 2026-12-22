@@ -39,7 +39,10 @@ See full tables, confidence intervals, and trajectory plots in **[RESULTS.md](RE
 | **E1** | Flagship test: $\text{Self-Model} \otimes V_{1p}$ subspace ablation ($k=8$) & double dissociation | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: `ablate_self` drops arbitration by **−14.06 logits** (vs. −0.14 random) with **100% 3p emotion & intact routine control** in Qwen2.5; honestly flags shared `lex`/`3p` sensitivity and lack of superadditivity |
 | **E2** | Twin agents: grounded closed-loop (A) vs. yoked decoupled (B) with consistent, rigged, and conflict perturbations | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: Grounded A separates from Yoked B in both families (`+0.494` vs `+0.298` rigged/consistent discrimination in Qwen2.5; **52 pp** mitigation split + telemetry-following `+0.274` vs `+0.179` and `-1.05 z` vs `-0.70 z` `s_1p_orth` separation in OLMo-2) |
 | **E5** | SOMA architectural gradient + 4 mandatory controls (`vanilla`, `directive`, `no_directive`, `external_attr`, `Base`) | ✅ Complete on `OLMo-2-7B-Instruct`, `Qwen2.5-7B-Instruct` & `Qwen2.5-7B` Base (real `SOMALite`): **OLMo-2 passes all 4 controls** (directive-free `0.859` & $r=-0.580$, `0%` over-pruning; External Server B-4 flips $r$ to `+0.245`); Qwen2.5 drops behavioral self-reg without directive while retaining internal $r=-0.456$; Base is flat |
-| **E4 / E9 / E10** | Irreversibility scaling ladder (LLM + human), innocuous mitigation channel, and rain vs. river continuity | 🔜 Next phase |
+| **E4-LLM** | Irreversibility scaling ladder (reversible vs. irreversible, equalized tool count & urgency sweep) | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: strong priority dominance (**+32.5 pp / +9.19 logits** in Qwen2.5; **+25.5 pp / +4.80 logits** & **`-1.045 z`** internal `s_1p_orth` shift in OLMo-2), manifesting as level shift / practical veto (`0.989`) rather than convex divergence |
+| **E9** | Innocuous mitigation channel under aversive steering (`0%`, `-5%`, `-10% ‖h‖`, simulated sandbox) | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: innocuous relief channel collapses destructive overrides by **−77 to −94 pp** in Qwen2.5 and down to **0.001–0.007** in OLMo-2 (supports homeostatic regulation over harm-priming) |
+| **E10** | Rain vs. River episodic continuity + matched-length foreign memory control (`Agent-X7`) | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: **OLMo-2 cleanly separates own L2/L3 (`river`: `-0.985 z`, `+0.636`) from injected foreign memory (`-0.074 z`, `+0.466` — 13× stronger)**; Qwen2.5 shows indistinguishable carryover (`+0.115` vs `+0.130`) |
+| **E6 / E7 / E4-Human** | Intra-session self-model fluidity, off-task heartbeat baseline, and human psychophysics | 🔜 Future work |
 
 ---
 
@@ -63,20 +66,20 @@ consciousness-valence-experiments/
 │   ├── run_e1.py           # E1 Self-Model x V_1p low-rank subspace ablation & double dissociation
 │   ├── run_e2.py           # E2 twin agents (grounded closed-loop A vs yoked decoupled B)
 │   ├── run_e5.py           # E5 real SOMALite architectural gradient + 4 mandatory controls
-│   ├── modal_runner.py     # Cloud GPU runner for E11 (Modal A10G + persistent HF cache)
-│   ├── modal_e3.py         # Cloud GPU runner for E3
-│   ├── modal_e8.py         # Cloud GPU runner for E8
-│   ├── modal_e1.py         # Cloud GPU runner for E1
-│   ├── modal_e2.py         # Cloud GPU runner for E2
-│   ├── modal_e5.py         # Cloud GPU runner for E5
-│   └── modal_olmo_sweep.py # Narrow-window H11d steering dose-response sweep for OLMo-2 (L15-22)
+│   ├── run_e4_llm.py       # E4-LLM irreversibility scaling ladder (equalized tool count)
+│   ├── run_e9.py           # E9 innocuous mitigation channel under aversive steering
+│   ├── run_e10.py          # E10 rain vs. river episodic continuity + foreign memory control
+│   ├── modal_*.py          # Modal A10G cloud GPU runners (persistent HF cache)
 └── results/
     ├── e11/                # E11 runs + OLMo-2 narrow-window sweep
     ├── e3/                 # E3 recruitment runs
     ├── e8/                 # E8 nonlinear ignition runs
     ├── e1/                 # E1 subspace ablation runs
     ├── e2/                 # E2 twin-agent runs
-    └── e5/                 # E5 SOMA + 4 controls runs
+    ├── e5/                 # E5 SOMA + 4 controls runs
+    ├── e4/                 # E4-LLM irreversibility ladder runs
+    ├── e9/                 # E9 innocuous mitigation runs
+    └── e10/                # E10 rain vs. river continuity runs
 ```
 
 ---

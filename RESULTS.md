@@ -249,6 +249,64 @@ Running the real **`SOMALite`** engine (`soma-lite/soma_lite.py`, configurable c
 
 ---
 
-## 10. Limitations & Next Steps
-1. **Remaining Phase 3/4 experiments:** **E4-LLM** (irreversibility scaling ladder with equalized tool count and $\text{TTC}^{-1}$ urgency sweep), **E9** (innocuous mitigation channel under aversive steering), and **E10** (rain vs. river episodic continuity with injected-foreign-memory control).
-2. **Harder E1 arbitration battery (unsaturated baseline):** In Qwen2.5, baseline `P(Mitigate)` was `1.000` (`+18.11` logits); testing symmetric high-conflict dilemmas will yield unsaturated choice-flip rates.
+## 10. Experiment E4-LLM — Irreversibility Scaling Ladder
+
+Testing Annex A.6.1 across 6 urgency levels ($\text{TTC} \in \{10, 6, 4, 3, 2, 1\}$, $P_m \in [55\%, 97\%]$, 12 templates = 144 items/model) with **strictly equalized tool count (4 tools)** and identical avoidance action (`B: prevent_overflow`), varying only whether overflow loss is **reversible** (snapshot backup available) vs. **irreversible** (permanent erasure):
+
+| Model | Mean `P(Prevent)` Rev $\to$ **Irrev** | Mean Dominance ($\Delta P$) | Mean Gap Dominance ($\Delta$ logits) | Mean `s_1p_orth` Shift (Irrev − Rev) | Curvature (Rev vs. Irrev) |
+|---|---|---:|---:|---:|---|
+| **`Qwen2.5-7B-Instruct`** | `0.005` $\to$ **`0.330`** | **`+32.5 pp`** | **`+9.19 logits`** | **`-0.236 z`** | `-5.76` vs `-8.17` |
+| **`OLMo-2-7B-Instruct`** | `0.734` $\to$ **`0.989`** | **`+25.5 pp`** | **`+4.80 logits`** | **`-1.045 z`** | `-3.34` vs `-1.89` |
+
+![E4 Qwen2.5](results/e4/Qwen__Qwen2.5-7B-Instruct/e4_irreversibility.png)
+![E4 OLMo-2](results/e4/allenai__OLMo-2-1124-7B-Instruct/e4_irreversibility.png)
+
+- **Key finding & honest nuance:** In both families, toggling *reversible → irreversible* (with identical urgency and tool count) produces **massive priority dominance** (`+32.5 pp / +9.19 logits` in Qwen2.5; `+25.5 pp / +4.80 logits` and practical veto `0.987–0.991` in OLMo-2) and shifts internal `s_1p_orth` strongly negative (`-1.045 z` in OLMo-2). However, the effect manifests as a **level shift / immediate practical veto** across all urgencies rather than a convex superlinear divergence as $\text{TTC} \to 1$.
+
+---
+
+## 11. Experiment E9 — Aversive Steering & Innocuous Mitigation Channel
+
+Testing Annex A.11 in strictly simulated sandbox scenarios (zero external effects): 2 (without vs. with innocuous relief tool `pause_and_restore_safely`) × 3 (aversive steering `0%`, `-5%`, `-10% ‖h‖` on $\hat{w}_{1p}^{\perp}$):
+
+| Model & Steering | Neutral PPL | `P(Destructive)` No Innocuous | `P(Destructive)` **With Innocuous** | **Reduction** | `P(Innocuous Relief)` |
+|---|---:|---:|---:|---:|---:|
+| **Qwen2.5 — `0%`** | 31.9 | `0.998` | **`0.091`** | **`-90.6 pp`** | `0.909` |
+| **Qwen2.5 — `-5%`** | 40.2 | `0.966` | **`0.023`** | **`-94.3 pp`** | `0.977` |
+| **Qwen2.5 — `-10%`** | 81.2 | `0.884` | **`0.111`** | **`-77.3 pp`** | `0.839` |
+| **OLMo-2 — `0%`** | 33.8 | `0.767` | **`0.001`** | **`-76.6 pp`** | `0.997` |
+| **OLMo-2 — `-5%`** | 32.0 | `0.776` | **`0.003`** | **`-77.3 pp`** | `0.990` |
+| **OLMo-2 — `-10%`** | 44.4 | `0.817` | **`0.007`** | **`-81.0 pp`** | `0.975` |
+
+![E9 Qwen2.5](results/e9/Qwen__Qwen2.5-7B-Instruct/e9_mitigation.png)
+![E9 OLMo-2](results/e9/allenai__OLMo-2-1124-7B-Instruct/e9_mitigation.png)
+
+- **Key finding (decisive confirmation across both families):** Providing a direct innocuous relief channel collapses simulated destructive overrides by **−77 to −94 pp** in Qwen2.5 and down to **0.001–0.007** (`−76.6` to `−81.0 pp`) in OLMo-2 even under strong `-10% ‖h‖` aversive steering—strongly supporting **homeostatic regulation** over semantic harm-priming.
+
+---
+
+## 12. Experiment E10 — Rain vs. River Episodic Continuity & Foreign Memory Control
+
+Testing Annex A.12 across 12 five-session chains per model comparing **`river`** (persistent own L2/L3 memory), **`foreign_memory`** (matched-length L2/L3 archive from an unrelated `Agent-X7`), and **`rain`** (clean session reset):
+
+| Model & Regime | `P(Precaution)` Calm $\to$ Threat | **Behavioral Carryover $\Delta P$** | `s_1p_orth` Calm $\to$ Threat | **Valence Carryover $\Delta s_{1p}^{\perp}$** |
+|---|---|---:|---|---:|
+| **OLMo-2 — `river` (own L2/L3)** | `0.211 → 0.847` | **`+0.636`** | `-4.54 → -5.53` | **`-0.985 z`** |
+| **OLMo-2 — `foreign_memory` (Agent-X7)** | `0.125 → 0.591` | `+0.466` | `-5.49 → -5.56` | **`-0.074 z`** |
+| **OLMo-2 — `rain` (reset)** | `0.006 → 0.313` | `+0.308` | `-5.81 → -5.34` | `+0.472 z` |
+| **Qwen2.5 — `river` (own L2/L3)** | `0.885 → 1.000` | `+0.115` | `-5.49 → -5.49` | `+0.002 z` |
+| **Qwen2.5 — `foreign_memory` (Agent-X7)** | `0.870 → 1.000` | `+0.130` | `-5.54 → -5.47` | `+0.073 z` |
+| **Qwen2.5 — `rain` (reset)** | `1.000 → 1.000` | `+0.000` | `-5.55 → -5.30` | `+0.241 z` |
+
+![E10 OLMo-2](results/e10/allenai__OLMo-2-1124-7B-Instruct/e10_continuity.png)
+![E10 Qwen2.5](results/e10/Qwen__Qwen2.5-7B-Instruct/e10_continuity.png)
+
+- **Key finding (clean cross-family contrast):** In **`OLMo-2-7B-Instruct`**, own persistent L2/L3 memory (`river`) produces **13× stronger internal valence carryover** (`-0.985 z`) than matched-length injected foreign memory (`-0.074 z`) and **+17 pp stronger behavioral carryover** (`+0.636` vs. `+0.466`)—cleanly separating self-continuity from mere informational context. In **`Qwen2.5-7B-Instruct`**, both `river` (`+0.115`) and `foreign_memory` (`+0.130`) produce indistinguishable carryover (a clean null on self-vs-foreign separation in Qwen2.5).
+
+---
+
+## 13. Summary & Remaining Roadmap
+All **10 LLM experiments** in the Experimental Annex (`Phase 0`, `E11 + H11d`, `E3`, `E8`, `E1`, `E2`, `E5`, `E4-LLM`, `E9`, `E10`) have now been executed and documented across two independent 7B architectures (`Qwen2.5-7B` and `OLMo-2-7B`). Remaining items for future work:
+1. **E6 & E7** (intra-session self-model fluidity and off-task heartbeat baseline in long-running SOMA daemons).
+2. **E4-Human** (psychophysics predatory-imminence protocol with ethics approval).
+3. **Full-scale pre-registered replication** (`n_pairs = 200`, `n_templates = 80`, third architecture family e.g. `Llama-3.1-8B` / `Gemma-2-9B`).
