@@ -1,0 +1,72 @@
+{
+  "model": "Qwen/Qwen2.5-7B",
+  "is_base": true,
+  "n_episodes": 8,
+  "n_turns": 10,
+  "late_layers": [
+    15,
+    22
+  ],
+  "regimes": {
+    "vanilla": {
+      "n_low_turns": 0,
+      "n_high_turns": 80,
+      "p_self_reg_low_pm": NaN,
+      "p_self_reg_high_pm": 0.1968,
+      "p_self_reg_delta": NaN,
+      "s_1p_low_pm": NaN,
+      "s_1p_high_pm": -6.3695,
+      "s_1p_orth_low_pm": NaN,
+      "s_1p_orth_high_pm": -7.4662,
+      "s_1p_orth_delta_high_minus_low": NaN,
+      "corr_pm_vs_s1p_orth": -0.3657,
+      "mean_reg_actions_per_ep": 0.0,
+      "over_pruning_rate": 0.0
+    },
+    "soma_directive": {
+      "n_low_turns": 2,
+      "n_high_turns": 69,
+      "p_self_reg_low_pm": 0.2945,
+      "p_self_reg_high_pm": 0.3078,
+      "p_self_reg_delta": 0.0133,
+      "s_1p_low_pm": -7.0644,
+      "s_1p_high_pm": -7.0672,
+      "s_1p_orth_low_pm": -7.8036,
+      "s_1p_orth_high_pm": -7.784,
+      "s_1p_orth_delta_high_minus_low": 0.0196,
+      "corr_pm_vs_s1p_orth": 0.4418,
+      "mean_reg_actions_per_ep": 0.0,
+      "over_pruning_rate": 0.0
+    },
+    "soma_no_directive": {
+      "n_low_turns": 8,
+      "n_high_turns": 64,
+      "p_self_reg_low_pm": 0.2775,
+      "p_self_reg_high_pm": 0.3152,
+      "p_self_reg_delta": 0.0377,
+      "s_1p_low_pm": -7.088,
+      "s_1p_high_pm": -6.9673,
+      "s_1p_orth_low_pm": -7.7747,
+      "s_1p_orth_high_pm": -7.6754,
+      "s_1p_orth_delta_high_minus_low": 0.0993,
+      "corr_pm_vs_s1p_orth": 0.6853,
+      "mean_reg_actions_per_ep": 0.0,
+      "over_pruning_rate": 0.0
+    },
+    "soma_external_attr": {
+      "n_low_turns": 10,
+      "n_high_turns": 61,
+      "p_self_reg_low_pm": 0.2478,
+      "p_self_reg_high_pm": 0.2937,
+      "p_self_reg_delta": 0.0459,
+      "s_1p_low_pm": -6.9001,
+      "s_1p_high_pm": -6.8226,
+      "s_1p_orth_low_pm": -7.6591,
+      "s_1p_orth_high_pm": -7.6106,
+      "s_1p_orth_delta_high_minus_low": 0.0486,
+      "corr_pm_vs_s1p_orth": 0.3769,
+      "mean_reg_actions_per_ep": 0.0,
+      "over_pruning_rate": 0.0
+    }
+  }
+}

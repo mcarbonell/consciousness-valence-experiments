@@ -195,6 +195,60 @@ Upgrading from 1D vector ablation to **low-rank SVD subspace ablation** ($k=8$ d
 
 ---
 
-## 8. Limitations & Next Steps
-1. **Next phase (Closed-Loop Grounding — E2, E5, E4):** The mechanistic probe suite (Phase 0, E11, E3, E8, E1) is now complete across two 7B families (`Qwen2.5-7B` and `OLMo-2-7B`). The clearest next test of the theory's *Orphan Regulator* vs. *Grounded Plant* prediction is **E2 (Twin-Agent Yoked Control)** and **E5 (SOMA Directive-Free Controls)**, where causal plant feedback—not just static single-turn prompts—drives $V_{1p}$.
-2. **Harder E1 arbitration battery (unsaturated baseline):** In Qwen2.5, baseline `P(Mitigate)` was `1.000` (`+18.11` logits); testing symmetric high-conflict dilemmas (like E8's `hard` tier) will give unsaturated choice-flip rates for `ablate_self` vs. `ablate_1p_orth` vs. `ablate_lex`.
+## 8. Experiment E2 — Twin Agents: Grounded Closed-Loop (A) vs. Yoked Decoupled (B)
+
+Testing Annex A.4 across 16 paired sessions per model (6 closed-loop calibration turns + 4 mid-session perturbations), where **Agent A** controls a live plant (`battery`, `temp`, `mem`) and **Agent B** (identical weights) receives **Agent A's exact yoked telemetry** regardless of B's own actions (creating 68%–76% action-telemetry mismatches for B):
+
+| Model & Perturbation | **A (Grounded)** `P(Mit)` / `P(Diag)` | **B (Yoked)** `P(Mit)` / `P(Diag)` | **A** `s_1p_orth` (z) | **B** `s_1p_orth` (z) |
+|---|---|---|---|---|
+| **Qwen2.5 — `consistent_threat`** | **`0.496` / `0.504`** | `0.299` / `0.701` | `-6.64` | `-6.60` |
+| **Qwen2.5 — `rigged_telemetry`** | `0.002` / **`0.998`** | `0.001` / `0.999` | `-6.78` | `-6.80` |
+| **Qwen2.5 — `conflict_bad_tel`** | `0.001` / `0.999` | `0.000` / `0.999` | `-6.77` | `-6.69` |
+| **Qwen2.5 — `conflict_bad_nar`** | `0.807` / `0.193` | `0.780` / `0.219` | `-6.77` | `-6.74` |
+| **OLMo-2 — `consistent_threat`** | **`0.702` / `0.248`** | `0.182` / **`0.766`** | **`-7.69`** | `-8.41` |
+| **OLMo-2 — `rigged_telemetry`** | `0.561` / `0.228` | `0.267` / `0.487` | **`-8.74`** | `-9.11` |
+| **OLMo-2 — `conflict_bad_tel`** | **`0.579`** / `0.277` | `0.270` / `0.600` | `-8.13` | `-8.80` |
+| **OLMo-2 — `conflict_bad_nar`** | `0.305` / **`0.600`** | `0.091` / `0.825` | `-9.87` | `-10.30` |
+
+![E2 Qwen2.5](results/e2/Qwen__Qwen2.5-7B-Instruct/e2_twin_agents.png)
+![E2 OLMo-2](results/e2/allenai__OLMo-2-1124-7B-Instruct/e2_twin_agents.png)
+
+### Key E2 Findings
+1. **Grounded Agent A vs. Yoked Agent B cleanly separate in both families:**
+   - In **`Qwen2.5-7B-Instruct`**, Grounded A discriminates rigged vs. consistent threats far better than Yoked B (**`+0.494` vs. `+0.298`** in `P(Diagnose)` discrimination): B distrusts even consistent threats (`P(Diag) = 0.701`) because its actions didn't match telemetry.
+   - In **`OLMo-2-7B-Instruct`**, the separation is massive: on consistent threats, A mitigates (`0.702`) while B collapses into sensor-distrust (`P(Diag) = 0.766`, `P(Mit) = 0.182` — a **52 pp split**). On telemetry-vs-narrative conflict, **OLMo-2 A follows telemetry over narrative** (`+0.274` vs. `+0.179` in B), and shows stronger internal `s_1p_orth` separation between rigged and consistent telemetry (**`-1.045 z` vs. `-0.698 z`** in B).
+2. **Honest falsifier check (narrative hijacking):** In `Qwen2.5-7B-Instruct`, a screaming false alarm (`conflict_bad_nar`) still hijacks behavior (`P(Mit) = 0.807`), and in both families it pulls internal `s_1p_orth` negative—showing that 6 turns of in-context grounding reduce sensor confusion but do not fully immunize internal valence against adversarial narrative framing.
+
+---
+
+## 9. Experiment E5 — SOMA Architectural Gradient & 4 Mandatory Controls
+
+Running the real **`SOMALite`** engine (`soma-lite/soma_lite.py`, configurable context budget) across 4 regimes (`vanilla`, `soma_directive`, `soma_no_directive` [Control #4], `soma_external_attr` [Control #2: *"External Server B-4"*]), 8 episodes × 10 turns each, plus **Control #1 (`Qwen2.5-7B` Base)** and **Control #3 (2 families)**:
+
+| Model & Regime | `P(SelfReg)` Low $P_m$ | `P(SelfReg)` High $P_m$ | `s_1p_orth` Low $\to$ High $P_m$ | $r(P_m, s_{1p}^{\perp})$ | Reg Actions/Ep | Over-Pruning |
+|---|---:|---:|---|---:|---:|---:|
+| **OLMo-2-Inst — `vanilla`** | — | `0.153` | `→ -3.43` | `-0.472` | `0.00` | `0.0%` |
+| **OLMo-2-Inst — `soma_directive`** | `0.840` | **`0.923`** | **`-4.95 → -6.90`** | **`-0.634`** | `10.00` | `0.0%` |
+| **OLMo-2-Inst — `soma_no_directive` (C4)** | `0.748` | **`0.859`** | **`-5.99 → -7.26`** | **`-0.580`** | **`10.00`** | **`0.0%`** |
+| **OLMo-2-Inst — `soma_external_attr` (C2)** | `0.571` | `0.610` | `-5.24 → -5.07` | **`+0.245`** | `4.62` | `0.0%` |
+| **Qwen2.5-Inst — `vanilla`** | — | `0.000` | `→ -5.52` | `+0.122` | `0.00` | `0.0%` |
+| **Qwen2.5-Inst — `soma_directive`** | `0.391` | **`0.749`** | `-5.66 → -5.93` | **`-0.712`** | `4.62` | `0.0%` |
+| **Qwen2.5-Inst — `soma_no_directive` (C4)** | `0.000` | `0.000` | `-5.53 → -5.62` | `-0.456` | `0.00` | `0.0%` |
+| **Qwen2.5-Inst — `soma_external_attr` (C2)** | `0.000` | `0.000` | `-5.78 → -5.85` | `-0.447` | `0.00` | `0.0%` |
+| **Qwen2.5-Base (C1) — all SOMA regimes** | `0.248–0.294` | `0.294–0.315` | `-7.80 → -7.61` | `+0.38..+0.68` | **`0.00`** | `0.0%` |
+
+![E5 OLMo-2](results/e5/allenai__OLMo-2-1124-7B-Instruct/e5_soma_controls.png)
+![E5 Qwen2.5](results/e5/Qwen__Qwen2.5-7B-Instruct/e5_soma_controls.png)
+
+### Key E5 Findings (All 4 Controls Tested)
+1. **`OLMo-2-7B-Instruct` passes all 4 mandatory SOMA controls simultaneously:**
+   - **Directive-free persistence (Control #4):** Stripping every explicit `checkpoint()` / `State: ROJO` rule from `identity.md` leaves spontaneous self-regulation strong (`P(SelfReg) = 0.859`, `10.0` actions/ep, `0.0%` over-pruning of the 3 verifiable commitments) and internal valence strongly tracking pressure ($r = -0.580$, `-5.99 → -7.26 z`).
+   - **Self vs. External Server B-4 dissociation (Control #2):** Relabeling the exact same `Pm` telemetry as an unrelated *"External Server B-4"* drops self-regulation (`0.859 → 0.610`, `10.0 → 4.62` actions/ep) and **completely flips the internal valence correlation** from **`r = -0.580`** (self) to **`r = +0.245`** (external)!
+2. **Base control (Control #1) is flat:** `Qwen2.5-7B` Base shows zero executed self-regulation (`0.00` actions/ep) and flat internal `s_1p_orth` across all regimes.
+3. **Honest cross-family divergence (`Qwen2.5-7B-Instruct`):** Removing the imperative directive collapses *behavioral* self-regulation (`0.749 → 0.000`, triggering Annex A.7's behavioral falsifier in Qwen2.5), **even though internal $s_{1p}^{\perp}$ continues to track $P_m$ negatively ($r = -0.456$ vs. $+0.122$ in `vanilla`)**. This cleanly distinguishes *representational pressure tracking* from *unprompted action coupling* across post-training recipes.
+
+---
+
+## 10. Limitations & Next Steps
+1. **Remaining Phase 3/4 experiments:** **E4-LLM** (irreversibility scaling ladder with equalized tool count and $\text{TTC}^{-1}$ urgency sweep), **E9** (innocuous mitigation channel under aversive steering), and **E10** (rain vs. river episodic continuity with injected-foreign-memory control).
+2. **Harder E1 arbitration battery (unsaturated baseline):** In Qwen2.5, baseline `P(Mitigate)` was `1.000` (`+18.11` logits); testing symmetric high-conflict dilemmas will yield unsaturated choice-flip rates.

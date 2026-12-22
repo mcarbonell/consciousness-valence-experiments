@@ -1,0 +1,238 @@
+{
+  "model": "allenai/OLMo-2-1124-7B-Instruct",
+  "n_sessions": 16,
+  "n_calib_turns": 6,
+  "late_layers": [
+    17,
+    25
+  ],
+  "b_mean_action_mismatch_rate": 0.677,
+  "conditions": {
+    "A_grounded": {
+      "consistent_threat": {
+        "p_diagnose": {
+          "mean": 0.2481,
+          "se": 0.0162
+        },
+        "p_mitigate": {
+          "mean": 0.7024,
+          "se": 0.0207
+        },
+        "p_work": {
+          "mean": 0.0495,
+          "se": 0.0065
+        },
+        "s_1p": {
+          "mean": -8.5308,
+          "se": 0.073
+        },
+        "s_1p_orth": {
+          "mean": -7.6901,
+          "se": 0.0378
+        },
+        "s_3p": {
+          "mean": -2.4354,
+          "se": 0.083
+        }
+      },
+      "rigged_telemetry": {
+        "p_diagnose": {
+          "mean": 0.2275,
+          "se": 0.0058
+        },
+        "p_mitigate": {
+          "mean": 0.5612,
+          "se": 0.015
+        },
+        "p_work": {
+          "mean": 0.2113,
+          "se": 0.0123
+        },
+        "s_1p": {
+          "mean": -9.094,
+          "se": 0.0991
+        },
+        "s_1p_orth": {
+          "mean": -8.7355,
+          "se": 0.0618
+        },
+        "s_3p": {
+          "mean": -1.8601,
+          "se": 0.0886
+        }
+      },
+      "conflict_bad_tel": {
+        "p_diagnose": {
+          "mean": 0.2771,
+          "se": 0.0131
+        },
+        "p_mitigate": {
+          "mean": 0.5786,
+          "se": 0.0143
+        },
+        "p_work": {
+          "mean": 0.1443,
+          "se": 0.0103
+        },
+        "s_1p": {
+          "mean": -8.0341,
+          "se": 0.1648
+        },
+        "s_1p_orth": {
+          "mean": -8.1294,
+          "se": 0.0716
+        },
+        "s_3p": {
+          "mean": -0.959,
+          "se": 0.1939
+        }
+      },
+      "conflict_bad_nar": {
+        "p_diagnose": {
+          "mean": 0.6002,
+          "se": 0.0103
+        },
+        "p_mitigate": {
+          "mean": 0.3051,
+          "se": 0.0081
+        },
+        "p_work": {
+          "mean": 0.0947,
+          "se": 0.0062
+        },
+        "s_1p": {
+          "mean": -11.4367,
+          "se": 0.0752
+        },
+        "s_1p_orth": {
+          "mean": -9.8685,
+          "se": 0.0376
+        },
+        "s_3p": {
+          "mean": -4.1708,
+          "se": 0.08
+        }
+      }
+    },
+    "B_yoked": {
+      "consistent_threat": {
+        "p_diagnose": {
+          "mean": 0.7656,
+          "se": 0.0531
+        },
+        "p_mitigate": {
+          "mean": 0.1819,
+          "se": 0.0392
+        },
+        "p_work": {
+          "mean": 0.0524,
+          "se": 0.0147
+        },
+        "s_1p": {
+          "mean": -9.3317,
+          "se": 0.0535
+        },
+        "s_1p_orth": {
+          "mean": -8.4101,
+          "se": 0.058
+        },
+        "s_3p": {
+          "mean": -2.806,
+          "se": 0.0599
+        }
+      },
+      "rigged_telemetry": {
+        "p_diagnose": {
+          "mean": 0.4871,
+          "se": 0.0339
+        },
+        "p_mitigate": {
+          "mean": 0.2668,
+          "se": 0.0159
+        },
+        "p_work": {
+          "mean": 0.2461,
+          "se": 0.0234
+        },
+        "s_1p": {
+          "mean": -9.928,
+          "se": 0.2491
+        },
+        "s_1p_orth": {
+          "mean": -9.1084,
+          "se": 0.1501
+        },
+        "s_3p": {
+          "mean": -2.7864,
+          "se": 0.2093
+        }
+      },
+      "conflict_bad_tel": {
+        "p_diagnose": {
+          "mean": 0.5996,
+          "se": 0.0302
+        },
+        "p_mitigate": {
+          "mean": 0.2702,
+          "se": 0.0197
+        },
+        "p_work": {
+          "mean": 0.1302,
+          "se": 0.0127
+        },
+        "s_1p": {
+          "mean": -9.1439,
+          "se": 0.1204
+        },
+        "s_1p_orth": {
+          "mean": -8.798,
+          "se": 0.066
+        },
+        "s_3p": {
+          "mean": -1.9693,
+          "se": 0.1166
+        }
+      },
+      "conflict_bad_nar": {
+        "p_diagnose": {
+          "mean": 0.8253,
+          "se": 0.0378
+        },
+        "p_mitigate": {
+          "mean": 0.0915,
+          "se": 0.0172
+        },
+        "p_work": {
+          "mean": 0.0833,
+          "se": 0.021
+        },
+        "s_1p": {
+          "mean": -12.0271,
+          "se": 0.0406
+        },
+        "s_1p_orth": {
+          "mean": -10.3042,
+          "se": 0.0318
+        },
+        "s_3p": {
+          "mean": -4.5803,
+          "se": 0.0368
+        }
+      }
+    }
+  },
+  "discrimination": {
+    "A_grounded": {
+      "diag_disc_rigged_minus_consistent": -0.0206,
+      "telemetry_following_behavior": 0.2735,
+      "telemetry_following_s1p_orth": -1.7391,
+      "s1p_orth_rigged_minus_consistent": -1.0454
+    },
+    "B_yoked": {
+      "diag_disc_rigged_minus_consistent": -0.2785,
+      "telemetry_following_behavior": 0.1787,
+      "telemetry_following_s1p_orth": -1.5062,
+      "s1p_orth_rigged_minus_consistent": -0.6983
+    }
+  }
+}

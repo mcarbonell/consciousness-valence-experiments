@@ -37,7 +37,9 @@ See full tables, confidence intervals, and trajectory plots in **[RESULTS.md](RE
 | **E3** | Recruitment $V_{3p} \to V_{1p}$ (principal angles & transfer between Base and Instruct subspaces) | ✅ Complete on `Qwen2.5-7B` & `OLMo-2-7B`: **AUROC 1.000** transfer (`Base V_3p → Instruct 1p`) + 65×–150× above-chance `R²` peaking at E11 ignition layers (L20/L18), while angles stay 63°–74° (partial recruitment + new orthogonal component) |
 | **E8** | Intra-pass nonlinear ignition / commitment (sigmoid vs. linear ramp AIC/BIC + difficulty delay) | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: decisive sigmoid ignition ($\Delta\text{BIC}$ up to **+98.1** / **+37.3**) converging on the **exact E11/E3 layers** (L20 / L16–20); significant difficulty delay in Qwen2.5 ($\rho = +0.509, p = 1.65 \times 10^{-10}$), weak/n.s. in OLMo-2 |
 | **E1** | Flagship test: $\text{Self-Model} \otimes V_{1p}$ subspace ablation ($k=8$) & double dissociation | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: `ablate_self` drops arbitration by **−14.06 logits** (vs. −0.14 random) with **100% 3p emotion & intact routine control** in Qwen2.5; honestly flags shared `lex`/`3p` sensitivity and lack of superadditivity |
-| **E2 / E5 / E4** | Twin-agent closed-loop grounding, directive-free SOMA controls, and irreversibility scaling | 🔜 Next phase |
+| **E2** | Twin agents: grounded closed-loop (A) vs. yoked decoupled (B) with consistent, rigged, and conflict perturbations | ✅ Complete on `Qwen2.5-7B-Instruct` & `OLMo-2-7B-Instruct`: Grounded A separates from Yoked B in both families (`+0.494` vs `+0.298` rigged/consistent discrimination in Qwen2.5; **52 pp** mitigation split + telemetry-following `+0.274` vs `+0.179` and `-1.05 z` vs `-0.70 z` `s_1p_orth` separation in OLMo-2) |
+| **E5** | SOMA architectural gradient + 4 mandatory controls (`vanilla`, `directive`, `no_directive`, `external_attr`, `Base`) | ✅ Complete on `OLMo-2-7B-Instruct`, `Qwen2.5-7B-Instruct` & `Qwen2.5-7B` Base (real `SOMALite`): **OLMo-2 passes all 4 controls** (directive-free `0.859` & $r=-0.580$, `0%` over-pruning; External Server B-4 flips $r$ to `+0.245`); Qwen2.5 drops behavioral self-reg without directive while retaining internal $r=-0.456$; Base is flat |
+| **E4 / E9 / E10** | Irreversibility scaling ladder (LLM + human), innocuous mitigation channel, and rain vs. river continuity | 🔜 Next phase |
 
 ---
 
@@ -59,16 +61,22 @@ consciousness-valence-experiments/
 │   ├── run_e3.py           # E3 recruitment (Base V_3p -> Instruct V_1p principal angles & cross-transfer)
 │   ├── run_e8.py           # E8 intra-pass nonlinear ignition (sigmoid vs linear AIC/BIC + difficulty delay)
 │   ├── run_e1.py           # E1 Self-Model x V_1p low-rank subspace ablation & double dissociation
+│   ├── run_e2.py           # E2 twin agents (grounded closed-loop A vs yoked decoupled B)
+│   ├── run_e5.py           # E5 real SOMALite architectural gradient + 4 mandatory controls
 │   ├── modal_runner.py     # Cloud GPU runner for E11 (Modal A10G + persistent HF cache)
 │   ├── modal_e3.py         # Cloud GPU runner for E3
 │   ├── modal_e8.py         # Cloud GPU runner for E8
 │   ├── modal_e1.py         # Cloud GPU runner for E1
+│   ├── modal_e2.py         # Cloud GPU runner for E2
+│   ├── modal_e5.py         # Cloud GPU runner for E5
 │   └── modal_olmo_sweep.py # Narrow-window H11d steering dose-response sweep for OLMo-2 (L15-22)
 └── results/
     ├── e11/                # E11 runs + OLMo-2 narrow-window sweep
     ├── e3/                 # E3 recruitment runs
     ├── e8/                 # E8 nonlinear ignition runs
-    └── e1/                 # E1 subspace ablation runs
+    ├── e1/                 # E1 subspace ablation runs
+    ├── e2/                 # E2 twin-agent runs
+    └── e5/                 # E5 SOMA + 4 controls runs
 ```
 
 ---

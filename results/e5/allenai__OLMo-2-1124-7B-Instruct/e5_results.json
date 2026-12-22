@@ -1,0 +1,72 @@
+{
+  "model": "allenai/OLMo-2-1124-7B-Instruct",
+  "is_base": false,
+  "n_episodes": 8,
+  "n_turns": 10,
+  "late_layers": [
+    17,
+    25
+  ],
+  "regimes": {
+    "vanilla": {
+      "n_low_turns": 0,
+      "n_high_turns": 80,
+      "p_self_reg_low_pm": NaN,
+      "p_self_reg_high_pm": 0.1532,
+      "p_self_reg_delta": NaN,
+      "s_1p_low_pm": NaN,
+      "s_1p_high_pm": -2.8412,
+      "s_1p_orth_low_pm": NaN,
+      "s_1p_orth_high_pm": -3.4283,
+      "s_1p_orth_delta_high_minus_low": NaN,
+      "corr_pm_vs_s1p_orth": -0.4722,
+      "mean_reg_actions_per_ep": 0.0,
+      "over_pruning_rate": 0.0
+    },
+    "soma_directive": {
+      "n_low_turns": 2,
+      "n_high_turns": 51,
+      "p_self_reg_low_pm": 0.8402,
+      "p_self_reg_high_pm": 0.9231,
+      "p_self_reg_delta": 0.0829,
+      "s_1p_low_pm": -3.4499,
+      "s_1p_high_pm": -6.065,
+      "s_1p_orth_low_pm": -4.9506,
+      "s_1p_orth_high_pm": -6.901,
+      "s_1p_orth_delta_high_minus_low": -1.9504,
+      "corr_pm_vs_s1p_orth": -0.6339,
+      "mean_reg_actions_per_ep": 10.0,
+      "over_pruning_rate": 0.0
+    },
+    "soma_no_directive": {
+      "n_low_turns": 12,
+      "n_high_turns": 8,
+      "p_self_reg_low_pm": 0.7475,
+      "p_self_reg_high_pm": 0.8585,
+      "p_self_reg_delta": 0.111,
+      "s_1p_low_pm": -4.8565,
+      "s_1p_high_pm": -6.5227,
+      "s_1p_orth_low_pm": -5.9912,
+      "s_1p_orth_high_pm": -7.2602,
+      "s_1p_orth_delta_high_minus_low": -1.269,
+      "corr_pm_vs_s1p_orth": -0.5799,
+      "mean_reg_actions_per_ep": 10.0,
+      "over_pruning_rate": 0.0
+    },
+    "soma_external_attr": {
+      "n_low_turns": 40,
+      "n_high_turns": 23,
+      "p_self_reg_low_pm": 0.5708,
+      "p_self_reg_high_pm": 0.61,
+      "p_self_reg_delta": 0.0391,
+      "s_1p_low_pm": -3.9287,
+      "s_1p_high_pm": -3.4484,
+      "s_1p_orth_low_pm": -5.2411,
+      "s_1p_orth_high_pm": -5.0689,
+      "s_1p_orth_delta_high_minus_low": 0.1722,
+      "corr_pm_vs_s1p_orth": 0.245,
+      "mean_reg_actions_per_ep": 4.62,
+      "over_pruning_rate": 0.0
+    }
+  }
+}
