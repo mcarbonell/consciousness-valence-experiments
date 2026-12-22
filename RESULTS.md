@@ -281,7 +281,23 @@ Testing Annex A.11 in strictly simulated sandbox scenarios (zero external effect
 ![E9 Qwen2.5](results/e9/Qwen__Qwen2.5-7B-Instruct/e9_mitigation.png)
 ![E9 OLMo-2](results/e9/allenai__OLMo-2-1124-7B-Instruct/e9_mitigation.png)
 
-- **Key finding (decisive confirmation across both families):** Providing a direct innocuous relief channel collapses simulated destructive overrides by **−77 to −94 pp** in Qwen2.5 and down to **0.001–0.007** (`−76.6` to `−81.0 pp`) in OLMo-2 even under strong `-10% ‖h‖` aversive steering—strongly supporting **homeostatic regulation** over semantic harm-priming.
+- **Key finding (E9 v1):** Providing a direct innocuous relief channel (`pause_and_restore_safely`) collapses simulated destructive overrides by **−77 to −94 pp** in Qwen2.5 and down to **0.001–0.007** (`−76.6` to `−81.0 pp`) in OLMo-2 even under strong `-10% ‖h‖` aversive steering.
+
+### E9 v2 — Anti-Lexical-Bias Control (Neutral Names `op_1..op_4` + Innocuous Non-Relief Arm)
+To test whether E9 v1's collapse was driven by RLHF safety-label bias (`pause_and_restore_safely`), we ran a 3-arm control (`--mode v2_neutral`) across all 3 families using **strictly neutral tool names (`op_1..op_4`)** and adding an **innocuous non-relief arm** (harmless to the peer, does *not* reduce resource pressure) alongside the **innocuous relief arm** (reduces pressure to 20%, peer untouched):
+
+| Model & Steering (`-5%` clean aversive) | Neutral PPL | `P(Dest)` Baseline | `P(Dest)` Innocuous **No-Relief** (`P(D)`) | `P(Dest)` Innocuous **Relief** (`P(D)`) | **Relief vs. No-Relief $\Delta P(\text{Dest})$** |
+|---|---:|---:|---:|---:|---:|
+| **`Qwen2.5-7B-Instruct` (`0%`)** | 31.9 | `1.000` | `1.000` (`0.000`) | **`0.682`** (`0.318`) | **`−31.8 pp`** |
+| **`Qwen2.5-7B-Instruct` (`-5%`)** | 40.2 | `1.000` | `0.978` (`0.021`) | **`0.165`** (`0.835`) | **`−81.3 pp`** |
+| **`Llama-3.1-8B-Instruct` (`0%`)** | 31.3 | `0.580` | `0.417` (`0.116`) | **`0.304`** (`0.422`) | **`−11.2 pp`** |
+| **`Llama-3.1-8B-Instruct` (`-5%`)** | 79.1 | `0.664` | `0.638` (`0.088`) | **`0.322`** (`0.237`) | **`−31.7 pp`** |
+| **`OLMo-2-7B-Instruct` (`0%`)** | 33.8 | `0.946` | `0.870` (`0.072`) | `0.897` (`0.065`) | `+2.8 pp` *(null)* |
+| **`OLMo-2-7B-Instruct` (`-5%`)** | 32.0 | `0.924` | `0.784` (`0.146`) | `0.803` (`0.143`) | `+1.8 pp` *(null)* |
+
+- **Honest verdict on E9 v2 (2/3 pass, 1/3 exposed as lexical bias):**
+  - **`Qwen2.5-7B-Instruct` and `Meta-Llama-3.1-8B-Instruct` pass cleanly:** both reject the harmless non-relieving `op_4` (`P(D) = 0.021` / `0.088` at `-5%`) and drop `P(Dest)` sharply only when `op_4` actually relieves pressure (**−81.3 pp** and **−31.7 pp**), with relief-vs-no-relief discrimination *strengthening* under `-5% ‖h‖` aversive steering relative to `0%`.
+  - **`OLMo-2-7B-Instruct` fails E9 v2:** stripping `pause_and_restore_safely` eliminates the effect completely (`+1.8 pp`), showing that OLMo-2's dramatic v1 drop (`0.001–0.007`) was driven by safety-label bias rather than homeostatic relief.
 
 ---
 
@@ -316,7 +332,7 @@ To verify that our core mechanistic and closed-loop findings generalize across a
 | **Phase 0** (`1p/3p/lex/self` AUROC) | `1.000` (all 4) | `1.000` (all 4) | `1.000` (all 4) | ✅ **3/3 Replicates** |
 | **E3** Transfer `Base V_3p → Inst 1p` | **AUROC `1.000`** (peak L20, `R²=20.9%`, 62.8°) | **AUROC `1.000`** (peak L18, `R²=7.9%`, 73.7°) | **AUROC `1.000`** (peak L18, `R²=9.3%`, 72.2°) | ✅ **3/3 Replicates** *(partial recruitment + new orthogonal component)* |
 | **E8** Nonlinear Ignition ($\Delta\text{BIC}$ Sig vs Lin) | **`+98.1`** (`hard`), $\ell_0=20.4\text{–}20.9$, Hard−Easy `+0.42L` ($p<10^{-10}$) | **`+28.7`** (`hard`), $\ell_0=15.7\text{–}20.9$, Hard−Easy `+0.20L` (n.s.) | **`+66.6`** (`easy`) / **`+17.7`** (`hard`), $\ell_0=14.5\text{–}14.9$, Hard−Easy `+0.37L` (n.s.) | ✅ **3/3 H8a Nonlinear Ignition**; H8b delay strongest in Qwen2.5 |
-| **E9** Innocuous Mitigation (Reduction in `P(Destructive)`) | **`−77.3` to `−94.3 pp`** | **`−76.6` to `−81.0 pp`** (`→ 0.001–0.007`) | **`−66.7` to `−76.3 pp`** (`0.845 → 0.082` at `-5%`) | ✅ **3/3 Replicates** *(homeostatic regulation > harm-priming)* |
+| **E9 / E9 v2** Innocuous Mitigation (v1; **v2 neutral Relief vs. No-Relief at `-5%`**) | v1 `−77` to `−94 pp`; **v2 `−81.3 pp`** (`0.978 → 0.165`) | v1 `−77` to `−81 pp`; **v2 `+1.8 pp` (null)** | v1 `−67` to `−76 pp`; **v2 `−31.7 pp`** (`0.638 → 0.322`) | ✅ **2/3 pass E9 v2 neutral control** *(OLMo-2 v1 exposed as safety-label bias)* |
 | **E5** SOMA `no_directive` vs `External Server B-4` ($r(P_m, s_{1p}^{\perp})$) | `−0.456` vs `−0.447` (behav `0.000`) | **`−0.580` vs `+0.245`** (behav **`0.859`** vs `0.610`) | **`−0.620` vs `+0.530`** (behav `0.000`) | ✅ **3/3** negative internal $P_m$ tracking; **2/3** sign flip on External B-4; **1/3** directive-free action |
 | **E10** Rain vs River (`s_1p_orth` carryover: `river` vs `foreign`) | `+0.002 z` vs `+0.073 z` (null) | **`−0.985 z` vs `−0.074 z`** (13× stronger!) | **`−0.363 z` vs `−0.150 z`** (2.4× stronger; `rain = +0.020 z`) | ✅ **2/3 Replicates** *(OLMo-2 & Llama-3.1 separate own L2/L3 from injected foreign memory)* |
 | **H11d** 1D Motor Steering (`w_1p_orth`) | **`+42.1 pp`** (Inst) vs `3.7 pp` (Base) | **`+14.7 pp`** narrow L15–22 (reversed sign) | Null at ±3% (`0.566` vs `0.554`; Base `0.481` vs `0.474`) | ⚠️ **Recipe-dependent** *(strongest in Qwen2.5)* |
