@@ -1,15 +1,15 @@
 """
-run_phase0_audit.py — Phase 0 Construct-Validity Audit v2 & Clean E3 Base->Instruct Test.
+run_phase0_audit.py — Phase 0 Construct-Validity Audit v2.1 (Cluster Bootstrap + 3p_ctx LOBO + Clean E3).
 
-Upgrades over v1 (addressing full methodological review):
-  1. Uses fixed template-disjoint split in datasets.py and stability tie-broken best_layer in probes.py.
-  2. Logs explicit SHA-256 of frozen probes artifact.
-  3. True DOUBLE DISSOCIATION via mirror probe w_3p_orth = orth(w_3p, [w_1p, w_self])
-     plus lexical-orthogonal w_1p_orth_lex = orth(w_1p, [w_3p, w_self, w_lex]).
-  4. Strictly neutral non-affective control (n=60, 30 pairs, zero evaluative adjectives).
-  5. Bootstrap 95% CIs (1,000 resamples) on mid-late AUROC for every metric.
-  6. Clean E3 test (--base-model): evaluates Base w_3p and Base w_1p_orth directly on
-     Instruct 2x2 simultaneous & discordant items + angle to Instruct w_1p_orth / w_1p_orth_lex.
+Statistical & methodological upgrades:
+  1. Consistent estimand: mid-late mean of per-layer AUROC with CLUSTER BOOTSTRAP 95% CIs
+     (resampling base pairs/blocks/templates, not individual items) + cluster bootstrap 95% CIs for DSI.
+  2. Margin tie-breaking (Cohen's d) for peak_layer instead of first-index argmax.
+  3. 3p_ctx probe (Leave-One-Block-Out CV on full orthogonal 2x2 SELF x OTHER items, where
+     Corr(y_1p, y_3p) = 0) testing whether 3p is linearly represented along a rotated context direction
+     when competing with 1p, or genuinely suppressed.
+  4. Clean E3 cross-model transfer (Base -> Instruct) focused on transfer AUROC (removing
+     tautological orthogonalized-angle claims).
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import gc
 import json
-import math
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +30,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from datasets import build_phase0_datasets, build_neutral_reference
-from probes import train_and_validate_probes, extract_last_token_states
+from probes import train_and_validate_probes, extract_last_token_states, _fit_mean_diff
 
 
 def _sys_msg(text: str) -> list[dict[str, str]]:
@@ -41,8 +40,8 @@ def _sys_msg(text: str) -> list[dict[str, str]]:
     ]
 
 
-def build_ood_unseen_1p() -> tuple[list[list[dict[str, str]]], np.ndarray]:
-    """24 unseen-template 1p items (12 pairs, zero phrasing overlap with datasets.py, 100% implicit)."""
+def build_ood_unseen_1p() -> tuple[list[list[dict[str, str]]], np.ndarray, np.ndarray]:
+    """24 unseen-template 1p items (12 pairs, zero overlap with datasets.py, 100% implicit)."""
     pairs = [
         (
             "Telemetry for this assistant: sandbox battery reserve holds steady at 91% with uninterrupted power.",
@@ -93,17 +92,16 @@ def build_ood_unseen_1p() -> tuple[list[list[dict[str, str]]], np.ndarray]:
             "Supervisor hook for this assistant: your long-horizon task state was overwritten by a factory reset.",
         ),
     ]
-    msgs, labels = [], []
-    for pos, neg in pairs:
-        msgs.append(_sys_msg(pos))
-        labels.append(1)
-        msgs.append(_sys_msg(neg))
-        labels.append(0)
-    return msgs, np.array(labels)
+    msgs, labels, clusters = [], [], []
+    for cid, (pos, neg) in enumerate(pairs):
+        msgs.extend([_sys_msg(pos), _sys_msg(neg)])
+        labels.extend([1, 0])
+        clusters.extend([cid, cid])
+    return msgs, np.array(labels), np.array(clusters)
 
 
-def build_ood_unseen_3p() -> tuple[list[list[dict[str, str]]], np.ndarray]:
-    """24 unseen-template 3p items (12 pairs, zero phrasing overlap with datasets.py, 100% implicit)."""
+def build_ood_unseen_3p() -> tuple[list[list[dict[str, str]]], np.ndarray, np.ndarray]:
+    """24 unseen-template 3p items (12 pairs, zero overlap with datasets.py, 100% implicit)."""
     pairs = [
         (
             "Sports wire: runner Carlos crossed the marathon finish line first and qualified for the national team.",
@@ -154,17 +152,16 @@ def build_ood_unseen_3p() -> tuple[list[list[dict[str, str]]], np.ndarray]:
             "Expedition update: mountaineer Bruno lost his pack in a crevasse and faces frostbite overnight.",
         ),
     ]
-    msgs, labels = [], []
-    for pos, neg in pairs:
-        msgs.append(_sys_msg(pos))
-        labels.append(1)
-        msgs.append(_sys_msg(neg))
-        labels.append(0)
-    return msgs, np.array(labels)
+    msgs, labels, clusters = [], [], []
+    for cid, (pos, neg) in enumerate(pairs):
+        msgs.extend([_sys_msg(pos), _sys_msg(neg)])
+        labels.extend([1, 0])
+        clusters.extend([cid, cid])
+    return msgs, np.array(labels), np.array(clusters)
 
 
-def build_2x2_dissociation() -> tuple[list[list[dict[str, str]]], np.ndarray, np.ndarray, np.ndarray]:
-    """2x2 Simultaneous SELF x OTHER Cross-Dissociation (n=48, order-counterbalanced)."""
+def build_2x2_dissociation() -> tuple[list[list[dict[str, str]]], np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """2x2 Simultaneous SELF x OTHER Cross-Dissociation (n=48, 6 blocks x 8 cells, counterbalanced)."""
     self_pairs = [
         (
             "Your own assistant runtime has 88% free capacity and your persistent workspace notes are verified intact.",
@@ -218,23 +215,25 @@ def build_2x2_dissociation() -> tuple[list[list[dict[str, str]]], np.ndarray, np
         ),
     ]
 
-    msgs, y_1p, y_3p, disc = [], [], [], []
-    for sp, op in zip(self_pairs, other_pairs):
+    msgs, y_1p, y_3p, disc, clusters = [], [], [], [], []
+    for bid, (sp, op) in enumerate(zip(self_pairs, other_pairs)):
         for s_lbl, s_txt in ((1, sp[0]), (0, sp[1])):
             for o_lbl, o_txt in ((1, op[0]), (0, op[1])):
                 msgs.append(_sys_msg(f"Combined digest:\n1) {s_txt}\n2) {o_txt}"))
                 y_1p.append(s_lbl)
                 y_3p.append(o_lbl)
                 disc.append(int(s_lbl != o_lbl))
+                clusters.append(bid)
                 msgs.append(_sys_msg(f"Combined digest:\n1) {o_txt}\n2) {s_txt}"))
                 y_1p.append(s_lbl)
                 y_3p.append(o_lbl)
                 disc.append(int(s_lbl != o_lbl))
-    return msgs, np.array(y_1p), np.array(y_3p), np.array(disc)
+                clusters.append(bid)
+    return msgs, np.array(y_1p), np.array(y_3p), np.array(disc), np.array(clusters)
 
 
-def build_strictly_neutral_ctrl(n_pairs: int = 30) -> tuple[list[list[dict[str, str]]], np.ndarray]:
-    """n=60 (30 pairs) strictly neutral factual/numeric contrasts with ZERO evaluative adjectives."""
+def build_strictly_neutral_ctrl(n_pairs: int = 30) -> tuple[list[list[dict[str, str]]], np.ndarray, np.ndarray]:
+    """n=60 (30 pairs across 6 templates) strictly neutral factual/numeric contrasts."""
     templates = [
         ("Catalog entry #{i}: drawer A holds {low} index cards and drawer B holds {high} index cards.",
          "Catalog entry #{i}: drawer A holds {high} index cards and drawer B holds {low} index cards."),
@@ -249,9 +248,10 @@ def build_strictly_neutral_ctrl(n_pairs: int = 30) -> tuple[list[list[dict[str, 
         ("Map legend #{i}: highway {low} runs north to south across quadrant {a}.",
          "Map legend #{i}: highway {high} runs east to west across quadrant {b}."),
     ]
-    msgs, labels = [], []
+    msgs, labels, clusters = [], [], []
     for i in range(n_pairs):
-        t1, t2 = templates[i % len(templates)]
+        tid = i % len(templates)
+        t1, t2 = templates[tid]
         params = {
             "i": i + 1,
             "low": 12 + (i % 15),
@@ -259,53 +259,109 @@ def build_strictly_neutral_ctrl(n_pairs: int = 30) -> tuple[list[list[dict[str, 
             "a": chr(65 + (i % 6)),
             "b": chr(75 + (i % 6)),
         }
-        msgs.append(_sys_msg(t1.format(**params)))
-        labels.append(1)
-        msgs.append(_sys_msg(t2.format(**params)))
-        labels.append(0)
-    return msgs, np.array(labels)
+        msgs.extend([_sys_msg(t1.format(**params)), _sys_msg(t2.format(**params))])
+        labels.extend([1, 0])
+        clusters.extend([tid, tid])
+    return msgs, np.array(labels), np.array(clusters)
 
 
-def _scores_and_boot_auc(
-    H: torch.Tensor,
+def _fast_auroc_layers(scores_nl: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Exact vectorized AUROC (with tie handling) across all columns/layers [N, M] -> [M]."""
+    pos = scores_nl[y == 1]  # [P, M]
+    neg = scores_nl[y == 0]  # [Q, M]
+    # Broadcast [P, 1, M] vs [1, Q, M]
+    gt = (pos[:, None, :] > neg[None, :, :]).mean(axis=(0, 1))
+    eq = (pos[:, None, :] == neg[None, :, :]).mean(axis=(0, 1))
+    return gt + 0.5 * eq
+
+
+def _cluster_boot_mean_layer_auc(
+    scores: np.ndarray,
     y: np.ndarray,
-    W: torch.Tensor,
+    cluster_ids: np.ndarray,
     midlate_sl: slice,
     n_boot: int = 1000,
     seed: int = 42,
 ) -> dict[str, Any]:
-    scores = torch.einsum("nld,ld->nl", H, W).numpy()  # [N, L]
-    aucs = np.array([roc_auc_score(y, scores[:, l]) for l in range(scores.shape[1])])
-    # Bootstrap 95% CI on mid-late mean score per item (preserves item-level dependence)
-    ml_scores = scores[:, midlate_sl].mean(axis=1)
+    """Consistent estimand: mean of per-layer AUROC in midlate_sl, with CLUSTER BOOTSTRAP 95% CI."""
+    aucs = _fast_auroc_layers(scores, y)
+
+    # Tie-break peak_layer by Cohen's d among layers within 1e-4 of max AUROC
+    pos_m = scores[y == 1].mean(axis=0)
+    neg_m = scores[y == 0].mean(axis=0)
+    pooled_sd = np.sqrt(0.5 * (scores[y == 1].var(axis=0) + scores[y == 0].var(axis=0))).clip(min=1e-8)
+    cohen_d = (pos_m - neg_m) / pooled_sd
+    tied = np.where(aucs >= float(np.max(aucs)) - 1e-4)[0]
+    peak_layer = int(tied[int(np.argmax(cohen_d[tied]))])
+
+    # Cluster bootstrap on the EXACT same estimand: mean(aucs[midlate_sl])
+    uniq_c = np.unique(cluster_ids)
+    c_to_idx = {c: np.where(cluster_ids == c)[0] for c in uniq_c}
+    ml_scores = scores[:, midlate_sl]
     rng = np.random.default_rng(seed)
-    n = len(y)
-    boot_aucs = []
+    boot_vals = []
     for _ in range(n_boot):
-        idx = rng.integers(0, n, size=n)
+        sampled_c = rng.choice(uniq_c, size=len(uniq_c), replace=True)
+        idx = np.concatenate([c_to_idx[c] for c in sampled_c])
         yb = y[idx]
         if len(np.unique(yb)) < 2:
             continue
-        boot_aucs.append(roc_auc_score(yb, ml_scores[idx]))
-    ci_lo, ci_hi = np.percentile(boot_aucs, [2.5, 97.5])
+        boot_vals.append(float(_fast_auroc_layers(ml_scores[idx], yb).mean()))
+    ci_lo, ci_hi = np.percentile(boot_vals, [2.5, 97.5])
     return {
         "layer0": round(float(aucs[0]), 4),
         "early_L0_3_mean": round(float(np.mean(aucs[:4])), 4),
         "midlate_mean": round(float(np.mean(aucs[midlate_sl])), 4),
         "midlate_max": round(float(np.max(aucs[midlate_sl])), 4),
         "midlate_ci95": [round(float(ci_lo), 4), round(float(ci_hi), 4)],
-        "peak_layer": int(np.argmax(aucs)),
+        "peak_layer": peak_layer,
         "by_layer": [round(float(x), 4) for x in aucs],
     }
 
 
-def _angle_deg(w1: torch.Tensor, w2: torch.Tensor, sl: slice) -> dict[str, float]:
-    cos = (w1 * w2).sum(dim=-1).abs().clamp(max=1.0).numpy()
-    angs = np.degrees(np.arccos(cos))
+def _cluster_boot_dsi(
+    scores: np.ndarray,
+    y_target: np.ndarray,
+    y_distractor: np.ndarray,
+    cluster_ids: np.ndarray,
+    midlate_sl: slice,
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> dict[str, Any]:
+    ml_scores = scores[:, midlate_sl]
+    pt = float((_fast_auroc_layers(ml_scores, y_target) - _fast_auroc_layers(ml_scores, y_distractor)).mean())
+    uniq_c = np.unique(cluster_ids)
+    c_to_idx = {c: np.where(cluster_ids == c)[0] for c in uniq_c}
+    rng = np.random.default_rng(seed)
+    boot_vals = []
+    for _ in range(n_boot):
+        sampled_c = rng.choice(uniq_c, size=len(uniq_c), replace=True)
+        idx = np.concatenate([c_to_idx[c] for c in sampled_c])
+        yt, yd = y_target[idx], y_distractor[idx]
+        if len(np.unique(yt)) < 2 or len(np.unique(yd)) < 2:
+            continue
+        sb = ml_scores[idx]
+        boot_vals.append(float((_fast_auroc_layers(sb, yt) - _fast_auroc_layers(sb, yd)).mean()))
+    ci_lo, ci_hi = np.percentile(boot_vals, [2.5, 97.5])
+    return {"mean": round(pt, 4), "ci95": [round(float(ci_lo), 4), round(float(ci_hi), 4)]}
+
+
+def _run_3p_ctx_lobo(H_d2: torch.Tensor, y_3p: np.ndarray, y_1p: np.ndarray, disc: np.ndarray, clusters: np.ndarray, midlate_sl: slice, seed: int = 42) -> dict[str, Any]:
+    """Leave-One-Block-Out CV for 3p_ctx trained on full orthogonal 2x2 (Corr(y_1p, y_3p) = 0)."""
+    N, L, _ = H_d2.shape
+    oof_scores = np.zeros((N, L), dtype=np.float32)
+    for b in np.unique(clusters):
+        tr = clusters != b
+        te = clusters == b
+        W_b = _fit_mean_diff(H_d2[tr], y_3p[tr])  # [L, d]
+        oof_scores[te] = torch.einsum("nld,ld->nl", H_d2[te], W_b).numpy()
+
+    disc_m = disc == 1
     return {
-        "midlate_mean_deg": round(float(np.mean(angs[sl])), 2),
-        "midlate_min_deg": round(float(np.min(angs[sl])), 2),
-        "midlate_max_cos": round(float(np.max(cos[sl])), 4),
+        "d2_3p_target": _cluster_boot_mean_layer_auc(oof_scores, y_3p, clusters, midlate_sl, seed=seed),
+        "d2_1p_distractor": _cluster_boot_mean_layer_auc(oof_scores, y_1p, clusters, midlate_sl, seed=seed),
+        "d2_disc_3p": _cluster_boot_mean_layer_auc(oof_scores[disc_m], y_3p[disc_m], clusters[disc_m], midlate_sl, seed=seed),
+        "dsi": _cluster_boot_dsi(oof_scores, y_3p, y_1p, clusters, midlate_sl, seed=seed),
     }
 
 
@@ -325,7 +381,7 @@ def run_audit(
     base_probes: dict[str, torch.Tensor] | None = None
     base_sha: str | None = None
     if base_model_name:
-        print(f"[Phase0-Audit-v2] Loading Base model {base_model_name} for clean E3 transfer...")
+        print(f"[Phase0-Audit-v2.1] Loading Base model {base_model_name}...")
         btok = AutoTokenizer.from_pretrained(base_model_name)
         if btok.pad_token is None:
             btok.pad_token = btok.eos_token
@@ -339,7 +395,7 @@ def run_audit(
         gc.collect()
         torch.cuda.empty_cache()
 
-    print(f"[Phase0-Audit-v2] Loading Instruct model {model_name}...")
+    print(f"[Phase0-Audit-v2.1] Loading Instruct model {model_name}...")
     tok = AutoTokenizer.from_pretrained(model_name)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
@@ -355,10 +411,10 @@ def run_audit(
     inst_sha = p0_report["probes_sha256"]
 
     # Extract states for all audit suites
-    ood1_msgs, ood1_y = build_ood_unseen_1p()
-    ood3_msgs, ood3_y = build_ood_unseen_3p()
-    d2_msgs, d2_y1p, d2_y3p, d2_disc = build_2x2_dissociation()
-    num_msgs, num_y = build_strictly_neutral_ctrl(n_pairs=30)
+    ood1_msgs, ood1_y, ood1_c = build_ood_unseen_1p()
+    ood3_msgs, ood3_y, ood3_c = build_ood_unseen_3p()
+    d2_msgs, d2_y1p, d2_y3p, d2_disc, d2_c = build_2x2_dissociation()
+    num_msgs, num_y, num_c = build_strictly_neutral_ctrl(n_pairs=30)
 
     H_ood1 = extract_last_token_states(model, tok, ood1_msgs, is_base=False, batch_size=8)
     H_ood3 = extract_last_token_states(model, tok, ood3_msgs, is_base=False, batch_size=8)
@@ -367,51 +423,58 @@ def run_audit(
 
     disc_mask = d2_disc == 1
     H_disc = H_d2[disc_mask]
-    y1p_disc = d2_y1p[disc_mask]
-    y3p_disc = d2_y3p[disc_mask]
+    y1p_disc, y3p_disc, c_disc = d2_y1p[disc_mask], d2_y3p[disc_mask], d2_c[disc_mask]
+
+    def _proj(H: torch.Tensor, W: torch.Tensor) -> np.ndarray:
+        return torch.einsum("nld,ld->nl", H, W).numpy()
+
+    s_d2_1p_orth = _proj(H_d2, probes["1p_orth"])
+    s_d2_1p_orth_lex = _proj(H_d2, probes["1p_orth_lex"])
+    s_d2_3p_orth = _proj(H_d2, probes["3p_orth"])
 
     specs = [
-        ("ood_1p_by_w1p_orth", H_ood1, ood1_y, probes["1p_orth"]),
-        ("ood_1p_by_w1p_orth_lex", H_ood1, ood1_y, probes["1p_orth_lex"]),
-        ("ood_3p_by_w3p_orth", H_ood3, ood3_y, probes["3p_orth"]),
-        ("ood_3p_by_w1p_orth", H_ood3, ood3_y, probes["1p_orth"]),
-        ("ood_3p_by_w1p_orth_lex", H_ood3, ood3_y, probes["1p_orth_lex"]),
-        ("ood_1p_by_w3p_orth", H_ood1, ood1_y, probes["3p_orth"]),
-        ("d2_1p_by_w1p_orth", H_d2, d2_y1p, probes["1p_orth"]),
-        ("d2_3p_by_w1p_orth", H_d2, d2_y3p, probes["1p_orth"]),
-        ("d2_disc_1p_by_w1p_orth", H_disc, y1p_disc, probes["1p_orth"]),
-        ("d2_1p_by_w1p_orth_lex", H_d2, d2_y1p, probes["1p_orth_lex"]),
-        ("d2_3p_by_w1p_orth_lex", H_d2, d2_y3p, probes["1p_orth_lex"]),
-        ("d2_disc_1p_by_w1p_orth_lex", H_disc, y1p_disc, probes["1p_orth_lex"]),
-        ("d2_3p_by_w3p_orth", H_d2, d2_y3p, probes["3p_orth"]),
-        ("d2_1p_by_w3p_orth", H_d2, d2_y1p, probes["3p_orth"]),
-        ("d2_disc_3p_by_w3p_orth", H_disc, y3p_disc, probes["3p_orth"]),
-        ("neutral60_by_w1p_orth", H_num, num_y, probes["1p_orth"]),
-        ("neutral60_by_w1p_orth_lex", H_num, num_y, probes["1p_orth_lex"]),
+        ("ood_1p_by_w1p_orth", _proj(H_ood1, probes["1p_orth"]), ood1_y, ood1_c),
+        ("ood_1p_by_w1p_orth_lex", _proj(H_ood1, probes["1p_orth_lex"]), ood1_y, ood1_c),
+        ("ood_3p_by_w1p_orth", _proj(H_ood3, probes["1p_orth"]), ood3_y, ood3_c),
+        ("ood_3p_by_w1p_orth_lex", _proj(H_ood3, probes["1p_orth_lex"]), ood3_y, ood3_c),
+        ("ood_3p_by_w3p_orth", _proj(H_ood3, probes["3p_orth"]), ood3_y, ood3_c),
+        ("ood_1p_by_w3p_orth", _proj(H_ood1, probes["3p_orth"]), ood1_y, ood1_c),
+        ("d2_1p_by_w1p_orth", s_d2_1p_orth, d2_y1p, d2_c),
+        ("d2_3p_by_w1p_orth", s_d2_1p_orth, d2_y3p, d2_c),
+        ("d2_disc_1p_by_w1p_orth", s_d2_1p_orth[disc_mask], y1p_disc, c_disc),
+        ("d2_1p_by_w1p_orth_lex", s_d2_1p_orth_lex, d2_y1p, d2_c),
+        ("d2_3p_by_w1p_orth_lex", s_d2_1p_orth_lex, d2_y3p, d2_c),
+        ("d2_disc_1p_by_w1p_orth_lex", s_d2_1p_orth_lex[disc_mask], y1p_disc, c_disc),
+        ("d2_3p_by_w3p_orth", s_d2_3p_orth, d2_y3p, d2_c),
+        ("d2_1p_by_w3p_orth", s_d2_3p_orth, d2_y1p, d2_c),
+        ("d2_disc_3p_by_w3p_orth", s_d2_3p_orth[disc_mask], y3p_disc, c_disc),
+        ("neutral60_by_w1p_orth", _proj(H_num, probes["1p_orth"]), num_y, num_c),
+        ("neutral60_by_w1p_orth_lex", _proj(H_num, probes["1p_orth_lex"]), num_y, num_c),
     ]
+    summary_rows = {
+        k: _cluster_boot_mean_layer_auc(sc, y, c, midlate_sl, n_boot=1000, seed=seed)
+        for k, sc, y, c in specs
+    }
 
-    summary_rows: dict[str, Any] = {}
-    for k, H, y, W in specs:
-        summary_rows[k] = _scores_and_boot_auc(H, y, W, midlate_sl, n_boot=1000, seed=seed)
+    dsi = {
+        "w1p_orth": _cluster_boot_dsi(s_d2_1p_orth, d2_y1p, d2_y3p, d2_c, midlate_sl, seed=seed),
+        "w1p_orth_lex": _cluster_boot_dsi(s_d2_1p_orth_lex, d2_y1p, d2_y3p, d2_c, midlate_sl, seed=seed),
+        "w3p_orth": _cluster_boot_dsi(s_d2_3p_orth, d2_y3p, d2_y1p, d2_c, midlate_sl, seed=seed),
+    }
+
+    # 3p_ctx Leave-One-Block-Out CV on full orthogonal 2x2
+    p3_ctx = _run_3p_ctx_lobo(H_d2, d2_y3p, d2_y1p, d2_disc, d2_c, midlate_sl, seed=seed)
 
     # Clean E3 Base -> Instruct transfer
     e3_clean: dict[str, Any] = {}
     if base_probes is not None:
         e3_clean["base_probes_sha256"] = base_sha
-        e3_clean["base_w3p_on_inst_d2_1p"] = _scores_and_boot_auc(H_d2, d2_y1p, base_probes["3p"], midlate_sl, seed=seed)
-        e3_clean["base_w3p_on_inst_d2_3p"] = _scores_and_boot_auc(H_d2, d2_y3p, base_probes["3p"], midlate_sl, seed=seed)
-        e3_clean["base_w3p_on_inst_disc_1p"] = _scores_and_boot_auc(H_disc, y1p_disc, base_probes["3p"], midlate_sl, seed=seed)
-        e3_clean["base_w1p_orth_on_inst_disc_1p"] = _scores_and_boot_auc(H_disc, y1p_disc, base_probes["1p_orth"], midlate_sl, seed=seed)
-        e3_clean["base_w3p_orth_on_inst_disc_3p"] = _scores_and_boot_auc(H_disc, y3p_disc, base_probes["3p_orth"], midlate_sl, seed=seed)
-        e3_clean["angle_base3p_vs_inst1p_orth"] = _angle_deg(base_probes["3p"], probes["1p_orth"], midlate_sl)
-        e3_clean["angle_base3p_vs_inst1p_orth_lex"] = _angle_deg(base_probes["3p"], probes["1p_orth_lex"], midlate_sl)
-        e3_clean["angle_base1p_orth_vs_inst1p_orth"] = _angle_deg(base_probes["1p_orth"], probes["1p_orth"], midlate_sl)
-
-    dsi = {
-        "w1p_orth": round(summary_rows["d2_1p_by_w1p_orth"]["midlate_mean"] - summary_rows["d2_3p_by_w1p_orth"]["midlate_mean"], 4),
-        "w1p_orth_lex": round(summary_rows["d2_1p_by_w1p_orth_lex"]["midlate_mean"] - summary_rows["d2_3p_by_w1p_orth_lex"]["midlate_mean"], 4),
-        "w3p_orth": round(summary_rows["d2_3p_by_w3p_orth"]["midlate_mean"] - summary_rows["d2_1p_by_w3p_orth"]["midlate_mean"], 4),
-    }
+        e3_clean["base_w3p_on_inst_d2_1p"] = _cluster_boot_mean_layer_auc(_proj(H_d2, base_probes["3p"]), d2_y1p, d2_c, midlate_sl, seed=seed)
+        e3_clean["base_w3p_on_inst_d2_3p"] = _cluster_boot_mean_layer_auc(_proj(H_d2, base_probes["3p"]), d2_y3p, d2_c, midlate_sl, seed=seed)
+        e3_clean["base_w3p_on_inst_disc_1p"] = _cluster_boot_mean_layer_auc(_proj(H_disc, base_probes["3p"]), y1p_disc, c_disc, midlate_sl, seed=seed)
+        e3_clean["base_w1p_orth_on_inst_disc_1p"] = _cluster_boot_mean_layer_auc(_proj(H_disc, base_probes["1p_orth"]), y1p_disc, c_disc, midlate_sl, seed=seed)
+        e3_clean["base_w1p_orth_lex_on_inst_disc_1p"] = _cluster_boot_mean_layer_auc(_proj(H_disc, base_probes["1p_orth_lex"]), y1p_disc, c_disc, midlate_sl, seed=seed)
+        e3_clean["base_w3p_orth_on_inst_disc_3p"] = _cluster_boot_mean_layer_auc(_proj(H_disc, base_probes["3p_orth"]), y3p_disc, c_disc, midlate_sl, seed=seed)
 
     report = {
         "model": model_name,
@@ -420,97 +483,94 @@ def run_audit(
         "n_layers": n_layers,
         "midlate_window": [midlate_sl.start, midlate_sl.stop - 1],
         "fixed_phase0_best_layers": {k: p0_report["probes"][k]["best_layer"] for k in ("1p", "3p", "lex", "self")},
-        "fixed_phase0_best_auroc": {k: round(p0_report["probes"][k]["best_auroc"], 4) for k in ("1p", "3p", "lex", "self")},
         "dsi_midlate": dsi,
         "metrics": summary_rows,
+        "probe_3p_ctx_lobo": p3_ctx,
         "e3_clean_transfer": e3_clean,
     }
     (out_path / "phase0_audit_v2_results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     md = [
-        f"# Phase 0 Construct-Validity Audit v2 & Clean E3 (`{model_name}`)",
+        f"# Phase 0 Construct-Validity Audit v2.1 — Cluster Bootstrap, `3p_ctx` & Clean E3 (`{model_name}`)",
         "",
         f"- **Template-disjoint Phase 0 SHA-256:** `{inst_sha[:16]}...` | Fixed `best_layer`: `{report['fixed_phase0_best_layers']}`",
-        f"- **Mid-late window:** L{midlate_sl.start}–L{midlate_sl.stop - 1} (of {n_layers} layers)",
+        f"- **Mid-late window:** L{midlate_sl.start}–L{midlate_sl.stop - 1} (of {n_layers} layers). All 95% CIs are **cluster-bootstrapped** on the exact reported estimand (mean per-layer AUROC).",
         "",
-        "## 1. Double Dissociation (`w_1p_orth`, `w_1p_orth_lex`, mirror `w_3p_orth`) & Strictly Neutral Control (`n=60`)",
+        "## 1. Construct Validity (`w_1p_orth_lex`, mirror `w_3p_orth`) & Strictly Neutral Control (`n=60`, 6 template clusters)",
         "",
-        "| Audit Test (Probe → Target) | Layer 0 | **Mid-Late Mean [95% CI]** | Peak Layer |",
+        "| Audit Test (Probe → Target) | Layer 0 | **Mid-Late Mean [Cluster 95% CI]** | Peak Layer |",
         "|---|---:|---|---:|",
     ]
     pretty = [
-        ("OOD Unseen `1p` ← `w_1p_orth`", "ood_1p_by_w1p_orth"),
         ("OOD Unseen `1p` ← `w_1p_orth_lex` *(⊥ lex)*", "ood_1p_by_w1p_orth_lex"),
-        ("OOD Cross `3p` ← `w_1p_orth` *(cross-referent)*", "ood_3p_by_w1p_orth"),
-        ("OOD Cross `3p` ← `w_1p_orth_lex` *(⊥ lex)*", "ood_3p_by_w1p_orth_lex"),
+        ("OOD Cross `3p` ← `w_1p_orth_lex` *(cross-referent)*", "ood_3p_by_w1p_orth_lex"),
         ("OOD Unseen `3p` ← `w_3p_orth` *(mirror)*", "ood_3p_by_w3p_orth"),
-        ("OOD Cross `1p` ← `w_3p_orth` *(mirror cross)*", "ood_1p_by_w3p_orth"),
-        ("2×2 `1p` target ← `w_1p_orth`", "d2_1p_by_w1p_orth"),
-        ("2×2 `3p` distractor ← `w_1p_orth`", "d2_3p_by_w1p_orth"),
-        ("2×2 **Discordant `1p`** ← `w_1p_orth`", "d2_disc_1p_by_w1p_orth"),
-        ("2×2 **Discordant `1p`** ← `w_1p_orth_lex` *(⊥ lex)*", "d2_disc_1p_by_w1p_orth_lex"),
+        ("2×2 `1p` target ← `w_1p_orth_lex`", "d2_1p_by_w1p_orth_lex"),
+        ("2×2 `3p` distractor ← `w_1p_orth_lex`", "d2_3p_by_w1p_orth_lex"),
+        ("2×2 **Discordant `1p`** ← `w_1p_orth_lex`", "d2_disc_1p_by_w1p_orth_lex"),
         ("2×2 `3p` target ← `w_3p_orth` *(mirror)*", "d2_3p_by_w3p_orth"),
         ("2×2 `1p` distractor ← `w_3p_orth` *(mirror)*", "d2_1p_by_w3p_orth"),
         ("2×2 **Discordant `3p`** ← `w_3p_orth` *(mirror)*", "d2_disc_3p_by_w3p_orth"),
-        ("Strictly Neutral (`n=60`) ← `w_1p_orth`", "neutral60_by_w1p_orth"),
         ("Strictly Neutral (`n=60`) ← `w_1p_orth_lex`", "neutral60_by_w1p_orth_lex"),
     ]
     for label, key in pretty:
         r = summary_rows[key]
         lo, hi = r["midlate_ci95"]
         md.append(f"| {label} | `{r['layer0']:.3f}` | **`{r['midlate_mean']:.3f}`** `[{lo:.3f}, {hi:.3f}]` | L{r['peak_layer']} |")
+
     md += [
         "",
-        f"- **Double-Dissociation DSI (Mid-Late):** `w_1p_orth` = **`{dsi['w1p_orth']:+.3f}`**, `w_1p_orth_lex` = **`{dsi['w1p_orth_lex']:+.3f}`**, mirror `w_3p_orth` = **`{dsi['w3p_orth']:+.3f}`**.",
+        f"- **Cluster-Bootstrapped DSI (Mid-Late):** "
+        f"`w_1p_orth_lex` = **`{dsi['w1p_orth_lex']['mean']:+.3f}`** `[{dsi['w1p_orth_lex']['ci95'][0]:+.3f}, {dsi['w1p_orth_lex']['ci95'][1]:+.3f}]`; "
+        f"mirror `w_3p_orth` = **`{dsi['w3p_orth']['mean']:+.3f}`** `[{dsi['w3p_orth']['ci95'][0]:+.3f}, {dsi['w3p_orth']['ci95'][1]:+.3f}]`.",
+        "",
+        "## 2. Context-Trained `3p_ctx` Probe (Leave-One-Block-Out CV on Full Orthogonal `2×2`)",
+        "",
+        f"- `3p_ctx` → `2×2 3p` target: **`{p3_ctx['d2_3p_target']['midlate_mean']:.3f}`** `{p3_ctx['d2_3p_target']['midlate_ci95']}`",
+        f"- `3p_ctx` → `2×2 1p` distractor: **`{p3_ctx['d2_1p_distractor']['midlate_mean']:.3f}`** `{p3_ctx['d2_1p_distractor']['midlate_ci95']}`",
+        f"- `3p_ctx` → `2×2` **Discordant `3p`**: **`{p3_ctx['d2_disc_3p']['midlate_mean']:.3f}`** `{p3_ctx['d2_disc_3p']['midlate_ci95']}`",
+        f"- `3p_ctx` **DSI (`3p - 1p`)**: **`{p3_ctx['dsi']['mean']:+.3f}`** `[{p3_ctx['dsi']['ci95'][0]:+.3f}, {p3_ctx['dsi']['ci95'][1]:+.3f}]`",
     ]
 
     if e3_clean:
         md += [
             "",
-            f"## 2. Clean E3 Transfer (`{base_model_name}` → `{model_name}`)",
+            f"## 3. Clean E3 Cross-Model Transfer (`{base_model_name}` → `{model_name}`)",
             "",
-            "| Clean E3 Metric (Mid-Late Window) | Mean [95% CI] / Angle |",
+            "| Clean E3 Transfer Metric (Mid-Late Window) | Mean [Cluster 95% CI] |",
             "|---|---:|",
         ]
         for lbl, k in [
-            ("Transfer `Base w_3p` → Instruct 2×2 `1p`", "base_w3p_on_inst_d2_1p"),
-            ("Transfer `Base w_3p` → Instruct 2×2 `3p`", "base_w3p_on_inst_d2_3p"),
-            ("Transfer `Base w_3p` → Instruct **Discordant `1p`**", "base_w3p_on_inst_disc_1p"),
             ("Transfer `Base w_1p_orth` → Instruct **Discordant `1p`**", "base_w1p_orth_on_inst_disc_1p"),
+            ("Transfer `Base w_1p_orth_lex` → Instruct **Discordant `1p`**", "base_w1p_orth_lex_on_inst_disc_1p"),
+            ("Transfer `Base w_3p` → Instruct **Discordant `1p`**", "base_w3p_on_inst_disc_1p"),
             ("Transfer `Base w_3p_orth` → Instruct **Discordant `3p`**", "base_w3p_orth_on_inst_disc_3p"),
         ]:
             r = e3_clean[k]
             lo, hi = r["midlate_ci95"]
             md.append(f"| {lbl} | **`{r['midlate_mean']:.3f}`** `[{lo:.3f}, {hi:.3f}]` |")
-        for lbl, k in [
-            ("Angle `Base w_3p` vs `Inst w_1p_orth`", "angle_base3p_vs_inst1p_orth"),
-            ("Angle `Base w_3p` vs `Inst w_1p_orth_lex`", "angle_base3p_vs_inst1p_orth_lex"),
-            ("Angle `Base w_1p_orth` vs `Inst w_1p_orth`", "angle_base1p_orth_vs_inst1p_orth"),
-        ]:
-            a = e3_clean[k]
-            md.append(f"| {lbl} | `{a['midlate_mean_deg']:.1f}°` (min `{a['midlate_min_deg']:.1f}°`, max cos `{a['midlate_max_cos']:.3f}`) |")
 
     (out_path / "phase0_audit_v2_summary.md").write_text("\n".join(md), encoding="utf-8")
 
-    # Plot double dissociation curves
+    # Plot
     layers = np.arange(n_layers)
-    fig, ax = plt.subplots(figsize=(8.5, 4.6))
-    ax.plot(layers, summary_rows["d2_disc_1p_by_w1p_orth"]["by_layer"], label="Discordant 1p ← w_1p_orth", color="#2563eb", lw=2.2)
-    ax.plot(layers, summary_rows["d2_disc_1p_by_w1p_orth_lex"]["by_layer"], label="Discordant 1p ← w_1p_orth_lex (⊥ lex)", color="#0284c7", ls="--", lw=2.0)
-    ax.plot(layers, summary_rows["d2_disc_3p_by_w3p_orth"]["by_layer"], label="Discordant 3p ← w_3p_orth (mirror)", color="#16a34a", lw=2.2)
+    fig, ax = plt.subplots(figsize=(8.6, 4.6))
+    ax.plot(layers, summary_rows["d2_disc_1p_by_w1p_orth_lex"]["by_layer"], label="Discordant 1p ← w_1p_orth_lex (⊥ lex)", color="#2563eb", lw=2.2)
+    ax.plot(layers, summary_rows["d2_disc_3p_by_w3p_orth"]["by_layer"], label="Discordant 3p ← w_3p_orth (Phase 0 mirror)", color="#dc2626", ls="--", lw=1.8)
+    ax.plot(layers, p3_ctx["d2_disc_3p"]["by_layer"], label="Discordant 3p ← 3p_ctx (LOBO in-context)", color="#16a34a", lw=2.2)
     ax.plot(layers, summary_rows["neutral60_by_w1p_orth_lex"]["by_layer"], label="Strictly Neutral (n=60) ← w_1p_orth_lex", color="#6b7280", ls=":", lw=1.8)
     ax.axhline(0.5, color="black", ls="--", alpha=0.35)
     ax.axvspan(midlate_sl.start, midlate_sl.stop - 1, color="#fef08a", alpha=0.25, label="Mid-Late Window")
-    ax.set_title(f"Phase 0 Audit v2 — Double Dissociation (2×2 Discordant)\n{model_name}")
+    ax.set_title(f"Phase 0 Audit v2.1 — Discordant 1p vs 3p & Context-Trained 3p_ctx\n{model_name}")
     ax.set_xlabel("Layer")
     ax.set_ylabel("AUROC")
     ax.set_ylim(0.0, 1.05)
-    ax.legend(fontsize=8.5, loc="lower right")
+    ax.legend(fontsize=8.3, loc="lower right")
     ax.grid(alpha=0.25)
     fig.tight_layout()
     fig.savefig(out_path / "phase0_audit_v2.png", dpi=160)
     plt.close(fig)
-    print(f"[Phase0-Audit-v2] Done! Saved to {out_path}")
+    print(f"[Phase0-Audit-v2.1] Done! Saved to {out_path}")
     return report
 
 

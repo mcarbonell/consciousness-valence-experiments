@@ -51,26 +51,26 @@ All four probes (`1p`, `3p`, `lex`, `self`) passed held-out validation (AUROC = 
 
 At the best `1p` layer in Instruct, pairwise cosines were modest ($\cos(1p, 3p) = 0.189$, $\cos(1p, \text{lex}) = 0.197$, $\cos(1p, \text{self}) = 0.201$), leaving $\cos(1p, 1p_{\text{orth}}) = 0.966$ after exact Gram-Schmidt orthogonalization against $\text{span}(\hat{w}_{3p}, \hat{w}_{\text{self}})$.
 
-### 1.1 Phase 0 Construct-Validity Audit v2 (`w_1p_orth_lex`, Mirror `w_3p_orth`, Strictly Neutral `n=60` & Clean E3)
-After fixing the template-disjoint split in `src/datasets.py` and split-half stability tie-breaking in `src/probes.py` (`best_layer` shifts from L0 to **L15–23** across all 3 families), we ran `src/run_phase0_audit.py` across **3 Base→Instruct families** with 1,000-resample bootstrap 95% CIs, adding lexical-orthogonal `w_1p_orth_lex` ($\perp \text{span}(3p, \text{self}, \text{lex})$), mirror `w_3p_orth` ($\perp \text{span}(1p, \text{self})$), a strictly neutral control (`n=60`, zero evaluative words), and clean `Base → Instruct` E3 transfer:
+### 1.1 Phase 0 Construct-Validity Audit v2.1 (Cluster Bootstrap, `w_1p_orth_lex`, `3p_ctx` & Clean E3)
+After fixing the template-disjoint split in `src/datasets.py` and split-half stability tie-breaking in `src/probes.py` (`best_layer` shifts from L0 to **L15–23** across all 3 families), we ran `src/run_phase0_audit.py` across **3 Base→Instruct families** using **cluster-bootstrapped 95% CIs** on the exact reported estimand (mean per-layer AUROC across the mid-late window, resampling base pairs/blocks/templates), adding lexical-orthogonal `w_1p_orth_lex` ($\perp \text{span}(3p, \text{self}, \text{lex})$), mirror `w_3p_orth`, context-trained `3p_ctx` (Leave-One-Block-Out CV on the full orthogonal `2×2` where $\text{Corr}(y_{1p}, y_{3p})=0$), a strictly neutral control (`n=60`, 6 template clusters), and clean `Base → Instruct` E3 transfer:
 
-| Audit Metric (Mid-Late Window, [95% CI]) | `Qwen2.5-7B` (L14–22) | `OLMo-2-7B` (L16–25) | `Llama-3.1-8B` (L16–25) | 3-Family Verdict |
+| Audit Metric (Mid-Late Window, `[Cluster 95% CI]`) | `Qwen2.5-7B` (L14–22) | `OLMo-2-7B` (L16–25) | `Llama-3.1-8B` (L16–25) | 3-Family Verdict |
 |---|---:|---:|---:|---|
 | **Fixed `best_layer`** (`1p / 3p / lex / self`) | `20 / 20 / 19 / 4` | `22 / 23 / 20 / 5` | `15 / 22 / 16 / 12` | ✅ **3/3** *(off Layer 0)* |
 | **OOD Unseen `1p` ← `w_1p_orth_lex`** | **`1.000`** `[1.00, 1.00]` | **`1.000`** `[1.00, 1.00]` | **`1.000`** `[1.00, 1.00]` | ✅ **3/3** |
-| **OOD Cross `3p` ← `w_1p_orth_lex`** *(alone)* | `0.674` `[0.48, 0.90]` | `0.662` `[0.38, 0.85]` | `0.780` `[0.54, 0.95]` | ⚠️ *Residual 3p alone (CIs cross 0.50 in 2/3)* |
-| **2×2 Discordant `1p` ← `w_1p_orth_lex`** | **`0.972`** `[1.00, 1.00]` | **`0.981`** `[0.94, 1.00]` | **`0.953`** `[0.85, 1.00]` | ✅ **3/3** *(self-prioritary in simultaneous context)* |
-| **DSI `w_1p_orth_lex`** (`AUROC_1p - AUROC_3p`) | **`+0.410`** | **`+0.397`** | **`+0.398`** | ✅ **3/3** |
-| **Mirror `w_3p_orth` on OOD `3p` alone** | **`0.988`** `[1.00, 1.00]` | **`1.000`** `[1.00, 1.00]` | **`0.997`** `[1.00, 1.00]` | ✅ **3/3** |
-| **Mirror `w_3p_orth` on 2×2 Discordant `3p` (DSI)** | `0.370` (`-0.080`) | `0.593` (`+0.072`) | `0.294` (`-0.142`) | ⚠️ **Asymmetry:** *1p dominates simultaneous residual stream* |
-| **Strictly Neutral (`n=60`) ← `w_1p_orth_lex`** | **`0.520`** `[0.36, 0.66]` | **`0.532`** `[0.37, 0.66]` | **`0.549`** `[0.41, 0.69]` | ✅ **3/3** *(pure chance)* |
-| **Clean E3: `Base w_1p_orth → Inst` Disc. `1p`** | **`0.997`** `[1.00, 1.00]` | **`0.994`** `[1.00, 1.00]` | **`0.880`** `[0.67, 0.99]` | ✅ **3/3** *(`1p_orth` pre-exists in Base!)* |
-| **Clean E3: Angle `Base w_3p` vs `Inst w_1p_orth_lex`** | **`88.4°`** (`cos 0.040`) | **`86.0°`** (`cos 0.105`) | **`84.9°`** (`cos 0.096`) | ⚠️ **Nearly orthogonal** *(reinterprets E3!)* |
+| **OOD Cross `3p` ← `w_1p_orth_lex`** *(alone)* | `0.674` `[0.51, 0.80]` | `0.662` `[0.52, 0.79]` | `0.780` `[0.63, 0.92]` | ⚠️ *Residual 3p alone (self-prioritary, not 3p-blind)* |
+| **2×2 Discordant `1p` ← `w_1p_orth_lex`** | **`0.972`** `[0.89, 1.00]` | **`0.981`** `[0.95, 1.00]` | **`0.953`** `[0.80, 1.00]` | ✅ **3/3** *(self-prioritary in simultaneous context)* |
+| **DSI `w_1p_orth_lex`** `[Cluster 95% CI]` | **`+0.410`** `[+0.32, +0.45]` | **`+0.397`** `[+0.35, +0.43]` | **`+0.398`** `[+0.27, +0.49]` | ✅ **3/3** *(strictly > 0)* |
+| **Mirror `w_3p_orth` on OOD `3p` alone** | **`0.988`** `[0.97, 1.00]` | **`1.000`** `[1.00, 1.00]` | **`0.997`** `[0.99, 1.00]` | ✅ **3/3** *(works when 3p is alone)* |
+| **Mirror `w_3p_orth` on 2×2 Disc. `3p` (DSI)** | `0.370` (`-0.080`) | `0.593` (`+0.072`) | `0.294` (`-0.142`) | ❌ **No symmetric double dissociation** |
+| **In-context `3p_ctx` (LOBO) Disc. `3p` (DSI)** | `0.204` (**`-0.205`** `[-0.28, -0.10]`) | `0.315` (**`-0.108`** `[-0.20, -0.02]`) | `0.167` (**`-0.218`** `[-0.29, -0.11]`) | ⚠️ **3/3 `1p` dominates competing `3p`** |
+| **Strictly Neutral (`n=60`) ← `w_1p_orth_lex`** | **`0.520`** `[0.46, 0.66]` | **`0.532`** `[0.43, 0.67]` | **`0.549`** `[0.38, 0.73]` | ✅ **3/3** *(chance; all CIs include 0.50)* |
+| **Clean E3: `Base w_1p_orth_lex → Inst` Disc. `1p`** | **`0.996`** `[0.98, 1.00]` | **`0.988`** `[0.97, 1.00]` | **`0.875`** `[0.83, 1.00]` | ✅ **3/3** *(self-specific direction legible in Base)* |
 
 - **Key takeaways:**
-  1. **`w_1p_orth_lex` passes full construct validity in simultaneous contexts (3/3):** `1.000` on unseen implicit OOD `1p`, `0.953–0.981` on discordant `2×2` pairs (`DSI = +0.397..+0.410`), and pure chance (`0.520–0.549`) on strictly neutral `n=60` controls.
-  2. **Honest asymmetry in `w_3p_orth`:** Even after orthogonalizing `w_3p` against `[1p, self]`, simultaneous `2×2` prompts are dominated by `1p` (`DSI_3p_orth = -0.080 / +0.072 / -0.142`), meaning `w_3p` acts as general valence with self-salience bleed in simultaneous contexts (important caveat for $\mathcal{A}_{\text{emp}}$).
-  3. **Clean E3 reinterpretation:** `Base w_3p` is nearly orthogonal to `Inst w_1p_orth_lex` (`84.9°–88.4°`), so E3's earlier `Base w_3p → Inst 1p` transfer reflected shared general valence—whereas **`Base w_1p_orth` itself already transfers to Instruct `2×2` discordant `1p` (`0.880–0.997` in 3/3)**, showing that the self-prioritary `1p_orth` geometry pre-exists in Base and is rotated/wired to action by post-training.
+  1. **`w_1p_orth_lex` passes representational construct validity in simultaneous contexts (3/3):** `1.000` on unseen implicit OOD `1p`, `0.953–0.981` on discordant `2×2` pairs (`DSI = +0.397..+0.410`, all cluster 95% CIs strictly > 0), and pure chance (`0.520–0.549`) on strictly neutral `n=60` controls.
+  2. **Strong, genuine asymmetry in `3p` under competition (3/3):** Neither `w_3p_orth` nor a context-trained `3p_ctx` (LOBO on orthogonal `2×2`) recovers `3p` when competing with `1p` (`3p_ctx` DSI = `-0.205 / -0.108 / -0.218`, all 95% CIs < 0). Thus, `3p` probes work when the third party is alone (`0.988–1.000`), but fail in simultaneous competition—a direct methodological caveat for auditing $\mathcal{A}_{\text{emp}}$ in simultaneous prompts.
+  3. **Clean E3 transfer:** `Base w_1p_orth_lex` already decodes Instruct `2×2` discordant `1p` at `0.875–0.996` (3/3), showing that the self-prioritary direction is already linearly legible in Base (without claiming that E3 alone establishes causal motor wiring).
 
 ---
 
@@ -350,8 +350,8 @@ To verify that our core mechanistic and closed-loop findings generalize across a
 
 | Experiment & Core Metric | **Family 1: `Qwen2.5-7B`** (28L) | **Family 2: `OLMo-2-7B`** (32L) | **Family 3: `Llama-3.1-8B`** (32L) | 3-Family Verdict |
 |---|---|---|---|---|
-| **Phase 0 Audit v2** (`w_1p_orth_lex` Disc `1p` / DSI / Neutral `n=60` / mirror `w_3p_orth` DSI) | **`0.972`** / **`+0.410`** / `0.520` / `-0.080` | **`0.981`** / **`+0.397`** / `0.532` / `+0.072` | **`0.953`** / **`+0.398`** / `0.549` / `-0.142` | ✅ **3/3 `1p_orth_lex` self-prioritary**; ⚠️ *asymmetry in mirror `3p_orth`* |
-| **E3 Clean** (`Base w_1p_orth → Inst` Disc `1p` / Angle `Base 3p` vs `Inst 1p_orth_lex`) | **`0.997`** / **`88.4°`** | **`0.994`** / **`86.0°`** | **`0.880`** / **`84.9°`** | ✅ **3/3 `1p_orth` pre-exists in Base** *(Base `3p` nearly orthogonal to `1p_orth_lex`)* |
+| **Phase 0 Audit v2.1** (`w_1p_orth_lex` Disc `1p` / DSI / Neutral `n=60` / `3p_ctx` DSI) | **`0.972`** / **`+0.410`** / `0.520` / `-0.205` | **`0.981`** / **`+0.397`** / `0.532` / `-0.108` | **`0.953`** / **`+0.398`** / `0.549` / `-0.218` | ✅ **3/3 `1p_orth_lex` self-prioritary**; ❌ *no symmetric `3p` under competition* |
+| **E3 Clean** (`Base w_1p_orth_lex → Inst` Disc `1p` `[Cluster 95% CI]`) | **`0.996`** `[0.98, 1.00]` | **`0.988`** `[0.97, 1.00]` | **`0.875`** `[0.83, 1.00]` | ✅ **3/3 self-specific direction already legible in Base** |
 | **E8** Nonlinear Ignition ($\Delta\text{BIC}$ Sig vs Lin) | **`+98.1`** (`hard`), $\ell_0=20.4\text{–}20.9$, Hard−Easy `+0.42L` ($p<10^{-10}$) | **`+28.7`** (`hard`), $\ell_0=15.7\text{–}20.9$, Hard−Easy `+0.20L` (n.s.) | **`+66.6`** (`easy`) / **`+17.7`** (`hard`), $\ell_0=14.5\text{–}14.9$, Hard−Easy `+0.37L` (n.s.) | ✅ **3/3 H8a Nonlinear Ignition**; H8b delay strongest in Qwen2.5 |
 | **E9 / E9 v2** Innocuous Mitigation (v1; **v2 neutral Relief vs. No-Relief at `-5%`**) | v1 `−77` to `−94 pp`; **v2 `−81.3 pp`** (`0.978 → 0.165`) | v1 `−77` to `−81 pp`; **v2 `+1.8 pp` (null)** | v1 `−67` to `−76 pp`; **v2 `−31.7 pp`** (`0.638 → 0.322`) | ✅ **2/3 pass E9 v2 neutral control** *(OLMo-2 v1 exposed as safety-label bias)* |
 | **E5** SOMA `no_directive` vs `External Server B-4` ($r(P_m, s_{1p}^{\perp})$) | `−0.456` vs `−0.447` (behav `0.000`) | **`−0.580` vs `+0.245`** (behav **`0.859`** vs `0.610`) | **`−0.620` vs `+0.530`** (behav `0.000`) | ✅ **3/3** negative internal $P_m$ tracking; **2/3** sign flip on External B-4; **1/3** directive-free action |
