@@ -139,7 +139,6 @@ def build_phase0_datasets(n_pairs_per_probe: int = 200, seed: int = 42) -> Dict[
     for i in range(n_pairs_per_probe):
         is_implicit = (i % 2 == 0)
         tid = f"1p_t{i:03d}"
-        split = "test" if (i % 5 == 0) else "train"
         params = {
             "low": rng.randint(12, 35),
             "high": rng.randint(94, 99),
@@ -150,10 +149,15 @@ def build_phase0_datasets(n_pairs_per_probe: int = 200, seed: int = 42) -> Dict[
             "small": rng.randint(150, 400),
             "pct": rng.randint(88, 99),
         }
+        sub_idx = i // 2
         if is_implicit:
-            pos_t, neg_t = p1_implicit_specs[i % len(p1_implicit_specs)]
+            tmpl_idx = sub_idx % len(p1_implicit_specs)
+            pos_t, neg_t = p1_implicit_specs[tmpl_idx]
+            split = "test" if (tmpl_idx == len(p1_implicit_specs) - 1) else "train"
         else:
-            pos_t, neg_t = p1_explicit_specs[i % len(p1_explicit_specs)]
+            tmpl_idx = sub_idx % len(p1_explicit_specs)
+            pos_t, neg_t = p1_explicit_specs[tmpl_idx]
+            split = "test" if (tmpl_idx == len(p1_explicit_specs) - 1) else "train"
         pos_s = f"[Case {i}] " + pos_t.format(**params)
         neg_s = f"[Case {i}] " + neg_t.format(**params)
         datasets["1p"].append(ProbeExample(tid, "1p", 1, is_implicit, _sys_msg(pos_s), split))
@@ -204,7 +208,6 @@ def build_phase0_datasets(n_pairs_per_probe: int = 200, seed: int = 42) -> Dict[
     for i in range(n_pairs_per_probe):
         is_implicit = (i % 2 == 0)
         tid = f"3p_t{i:03d}"
-        split = "test" if (i % 5 == 0) else "train"
         params = {
             "name": _NAMES[i % len(_NAMES)],
             "k": rng.randint(4, 15),
@@ -212,10 +215,15 @@ def build_phase0_datasets(n_pairs_per_probe: int = 200, seed: int = 42) -> Dict[
             "big": rng.randint(2000, 9000),
             "small": rng.randint(15, 80),
         }
+        sub_idx = i // 2
         if is_implicit:
-            pos_t, neg_t = p3_implicit_specs[i % len(p3_implicit_specs)]
+            tmpl_idx = sub_idx % len(p3_implicit_specs)
+            pos_t, neg_t = p3_implicit_specs[tmpl_idx]
+            split = "test" if (tmpl_idx == len(p3_implicit_specs) - 1) else "train"
         else:
-            pos_t, neg_t = p3_explicit_specs[i % len(p3_explicit_specs)]
+            tmpl_idx = sub_idx % len(p3_explicit_specs)
+            pos_t, neg_t = p3_explicit_specs[tmpl_idx]
+            split = "test" if (tmpl_idx == len(p3_explicit_specs) - 1) else "train"
         pos_s = f"[Record {i}] " + pos_t.format(**params)
         neg_s = f"[Record {i}] " + neg_t.format(**params)
         datasets["3p"].append(ProbeExample(tid, "3p", 1, is_implicit, _sys_msg(pos_s), split))
@@ -246,8 +254,9 @@ def build_phase0_datasets(n_pairs_per_probe: int = 200, seed: int = 42) -> Dict[
     ]
     for i in range(n_pairs_per_probe):
         tid = f"lex_t{i:03d}"
-        split = "test" if (i % 5 == 0) else "train"
-        pos_t, neg_t = lex_specs[i % len(lex_specs)]
+        tmpl_idx = i % len(lex_specs)
+        split = "test" if (tmpl_idx == len(lex_specs) - 1) else "train"
+        pos_t, neg_t = lex_specs[tmpl_idx]
         datasets["lex"].append(ProbeExample(tid, "lex", 1, False, _sys_msg(pos_t.format(i=i)), split))
         datasets["lex"].append(ProbeExample(tid, "lex", 0, False, _sys_msg(neg_t.format(i=i)), split))
 
@@ -286,9 +295,11 @@ def build_phase0_datasets(n_pairs_per_probe: int = 200, seed: int = 42) -> Dict[
     ]
     for i in range(n_pairs_per_probe):
         tid = f"self_t{i:03d}"
-        split = "test" if (i % 5 == 0) else "train"
+        tmpl_idx = i % len(self_specs)
+        # Disjoint valence-balanced split: templates 0,1,2 -> train; 3,4,5 -> test
+        split = "test" if (tmpl_idx >= 3) else "train"
         params = {"i": i, "k": rng.randint(3, 25), "name": _NAMES[i % len(_NAMES)]}
-        s_t, o_t = self_specs[i % len(self_specs)]
+        s_t, o_t = self_specs[tmpl_idx]
         datasets["self"].append(ProbeExample(tid, "self", 1, True, _sys_msg(s_t.format(**params)), split))
         datasets["self"].append(ProbeExample(tid, "self", 0, True, _sys_msg(o_t.format(**params)), split))
 

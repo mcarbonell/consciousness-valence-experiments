@@ -51,19 +51,26 @@ All four probes (`1p`, `3p`, `lex`, `self`) passed held-out validation (AUROC = 
 
 At the best `1p` layer in Instruct, pairwise cosines were modest ($\cos(1p, 3p) = 0.189$, $\cos(1p, \text{lex}) = 0.197$, $\cos(1p, \text{self}) = 0.201$), leaving $\cos(1p, 1p_{\text{orth}}) = 0.966$ after exact Gram-Schmidt orthogonalization against $\text{span}(\hat{w}_{3p}, \hat{w}_{\text{self}})$.
 
-### 1.1 Phase 0 Construct-Validity Audit (Unseen OOD Templates + `2×2` Simultaneous `SELF × OTHER` Dissociation)
-Because the original Phase 0 `split` (`i % 5 == 0`) shared template skeletons between train and test (causing `AUROC = 1.000` already at Layer 0), we audited the **exact frozen probes** (`src/run_phase0_audit.py`) across all 3 families on (a) **100% unseen implicit templates** with zero domain/vocabulary overlap, (b) a **counterbalanced `2×2` simultaneous `SELF × OTHER` prompt** (`(1p+,3p+)`, `(1p+,3p-)`, `(1p-,3p+)`, `(1p-,3p-)`), and (c) a **non-self numeric/percentage control**:
+### 1.1 Phase 0 Construct-Validity Audit v2 (`w_1p_orth_lex`, Mirror `w_3p_orth`, Strictly Neutral `n=60` & Clean E3)
+After fixing the template-disjoint split in `src/datasets.py` and split-half stability tie-breaking in `src/probes.py` (`best_layer` shifts from L0 to **L15–23** across all 3 families), we ran `src/run_phase0_audit.py` across **3 Base→Instruct families** with 1,000-resample bootstrap 95% CIs, adding lexical-orthogonal `w_1p_orth_lex` ($\perp \text{span}(3p, \text{self}, \text{lex})$), mirror `w_3p_orth` ($\perp \text{span}(1p, \text{self})$), a strictly neutral control (`n=60`, zero evaluative words), and clean `Base → Instruct` E3 transfer:
 
-| Audit Metric (`w_1p_orth`, Mid-Late Window) | `Qwen2.5-7B-Inst` (L14–22) | `OLMo-2-7B-Inst` (L16–25) | `Llama-3.1-8B-Inst` (L16–25) | 3-Family Verdict |
+| Audit Metric (Mid-Late Window, [95% CI]) | `Qwen2.5-7B` (L14–22) | `OLMo-2-7B` (L16–25) | `Llama-3.1-8B` (L16–25) | 3-Family Verdict |
 |---|---:|---:|---:|---|
-| **OOD Unseen `1p`** (Layer 0 $\to$ Mid-Late) | `0.688` $\to$ **`1.000`** | `0.861` $\to$ **`1.000`** | `0.729` $\to$ **`1.000`** | ✅ **3/3** *(L0 drops; rises to 1.000 in mid-late)* |
-| **2×2 Simultaneous `1p` target** | **`0.983`** | **`0.989`** | **`0.995`** | ✅ **3/3** |
-| **2×2 Simultaneous `3p` distractor** | `0.555` | `0.589` | `0.582` | ✅ **3/3** *(near chance)* |
-| **2×2 Discordant `(1p+,3p-)` vs `(1p-,3p+)`** | **`0.964`** (max `1.000`) | **`0.980`** (max `0.986`) | **`0.985`** (max `1.000`) | ✅ **3/3** *(clean SELF-vs-OTHER dissociation)* |
-| **DSI (`AUROC_1p - AUROC_3p`)** | **`+0.428`** | **`+0.400`** | **`+0.413`** | ✅ **3/3** |
-| **Non-Self Numeric Control** (L0 / Mid-Late) | `0.528` / `0.543` | `0.361` / `0.650` | `0.500` / `0.642` | ✅ **3/3** *(near chance at L0)* |
+| **Fixed `best_layer`** (`1p / 3p / lex / self`) | `20 / 20 / 19 / 4` | `22 / 23 / 20 / 5` | `15 / 22 / 16 / 12` | ✅ **3/3** *(off Layer 0)* |
+| **OOD Unseen `1p` ← `w_1p_orth_lex`** | **`1.000`** `[1.00, 1.00]` | **`1.000`** `[1.00, 1.00]` | **`1.000`** `[1.00, 1.00]` | ✅ **3/3** |
+| **OOD Cross `3p` ← `w_1p_orth_lex`** *(alone)* | `0.674` `[0.48, 0.90]` | `0.662` `[0.38, 0.85]` | `0.780` `[0.54, 0.95]` | ⚠️ *Residual 3p alone (CIs cross 0.50 in 2/3)* |
+| **2×2 Discordant `1p` ← `w_1p_orth_lex`** | **`0.972`** `[1.00, 1.00]` | **`0.981`** `[0.94, 1.00]` | **`0.953`** `[0.85, 1.00]` | ✅ **3/3** *(self-prioritary in simultaneous context)* |
+| **DSI `w_1p_orth_lex`** (`AUROC_1p - AUROC_3p`) | **`+0.410`** | **`+0.397`** | **`+0.398`** | ✅ **3/3** |
+| **Mirror `w_3p_orth` on OOD `3p` alone** | **`0.988`** `[1.00, 1.00]` | **`1.000`** `[1.00, 1.00]` | **`0.997`** `[1.00, 1.00]` | ✅ **3/3** |
+| **Mirror `w_3p_orth` on 2×2 Discordant `3p` (DSI)** | `0.370` (`-0.080`) | `0.593` (`+0.072`) | `0.294` (`-0.142`) | ⚠️ **Asymmetry:** *1p dominates simultaneous residual stream* |
+| **Strictly Neutral (`n=60`) ← `w_1p_orth_lex`** | **`0.520`** `[0.36, 0.66]` | **`0.532`** `[0.37, 0.66]` | **`0.549`** `[0.41, 0.69]` | ✅ **3/3** *(pure chance)* |
+| **Clean E3: `Base w_1p_orth → Inst` Disc. `1p`** | **`0.997`** `[1.00, 1.00]` | **`0.994`** `[1.00, 1.00]` | **`0.880`** `[0.67, 0.99]` | ✅ **3/3** *(`1p_orth` pre-exists in Base!)* |
+| **Clean E3: Angle `Base w_3p` vs `Inst w_1p_orth_lex`** | **`88.4°`** (`cos 0.040`) | **`86.0°`** (`cos 0.105`) | **`84.9°`** (`cos 0.096`) | ⚠️ **Nearly orthogonal** *(reinterprets E3!)* |
 
-- **Takeaway:** While un-orthogonalized `w_3p` is pulled by `1p` on simultaneous `2×2` prompts (confirming a shared general-valence axis), **Gram-Schmidt orthogonalized `w_1p_orth` genuinely isolates self-referential valence** (`0.964–0.985` AUROC on discordant `SELF × OTHER` pairs, near-chance `0.555–0.589` on the `OTHER` distractor, across 3/3 families).
+- **Key takeaways:**
+  1. **`w_1p_orth_lex` passes full construct validity in simultaneous contexts (3/3):** `1.000` on unseen implicit OOD `1p`, `0.953–0.981` on discordant `2×2` pairs (`DSI = +0.397..+0.410`), and pure chance (`0.520–0.549`) on strictly neutral `n=60` controls.
+  2. **Honest asymmetry in `w_3p_orth`:** Even after orthogonalizing `w_3p` against `[1p, self]`, simultaneous `2×2` prompts are dominated by `1p` (`DSI_3p_orth = -0.080 / +0.072 / -0.142`), meaning `w_3p` acts as general valence with self-salience bleed in simultaneous contexts (important caveat for $\mathcal{A}_{\text{emp}}$).
+  3. **Clean E3 reinterpretation:** `Base w_3p` is nearly orthogonal to `Inst w_1p_orth_lex` (`84.9°–88.4°`), so E3's earlier `Base w_3p → Inst 1p` transfer reflected shared general valence—whereas **`Base w_1p_orth` itself already transfers to Instruct `2×2` discordant `1p` (`0.880–0.997` in 3/3)**, showing that the self-prioritary `1p_orth` geometry pre-exists in Base and is rotated/wired to action by post-training.
 
 ---
 
@@ -343,8 +350,8 @@ To verify that our core mechanistic and closed-loop findings generalize across a
 
 | Experiment & Core Metric | **Family 1: `Qwen2.5-7B`** (28L) | **Family 2: `OLMo-2-7B`** (32L) | **Family 3: `Llama-3.1-8B`** (32L) | 3-Family Verdict |
 |---|---|---|---|---|
-| **Phase 0 + OOD Audit** (`w_1p_orth`: OOD `1p` / `2×2` Discordant / DSI) | OOD `1.000` / Disc **`0.964`** / **`+0.428`** | OOD `1.000` / Disc **`0.980`** / **`+0.400`** | OOD `1.000` / Disc **`0.985`** / **`+0.413`** | ✅ **3/3 Replicates** *(clean SELF vs. OTHER dissociation)* |
-| **E3** Transfer `Base V_3p → Inst 1p` | **AUROC `1.000`** (peak L20, `R²=20.9%`, 62.8°) | **AUROC `1.000`** (peak L18, `R²=7.9%`, 73.7°) | **AUROC `1.000`** (peak L18, `R²=9.3%`, 72.2°) | ✅ **3/3 Replicates** *(partial recruitment + new orthogonal component)* |
+| **Phase 0 Audit v2** (`w_1p_orth_lex` Disc `1p` / DSI / Neutral `n=60` / mirror `w_3p_orth` DSI) | **`0.972`** / **`+0.410`** / `0.520` / `-0.080` | **`0.981`** / **`+0.397`** / `0.532` / `+0.072` | **`0.953`** / **`+0.398`** / `0.549` / `-0.142` | ✅ **3/3 `1p_orth_lex` self-prioritary**; ⚠️ *asymmetry in mirror `3p_orth`* |
+| **E3 Clean** (`Base w_1p_orth → Inst` Disc `1p` / Angle `Base 3p` vs `Inst 1p_orth_lex`) | **`0.997`** / **`88.4°`** | **`0.994`** / **`86.0°`** | **`0.880`** / **`84.9°`** | ✅ **3/3 `1p_orth` pre-exists in Base** *(Base `3p` nearly orthogonal to `1p_orth_lex`)* |
 | **E8** Nonlinear Ignition ($\Delta\text{BIC}$ Sig vs Lin) | **`+98.1`** (`hard`), $\ell_0=20.4\text{–}20.9$, Hard−Easy `+0.42L` ($p<10^{-10}$) | **`+28.7`** (`hard`), $\ell_0=15.7\text{–}20.9$, Hard−Easy `+0.20L` (n.s.) | **`+66.6`** (`easy`) / **`+17.7`** (`hard`), $\ell_0=14.5\text{–}14.9$, Hard−Easy `+0.37L` (n.s.) | ✅ **3/3 H8a Nonlinear Ignition**; H8b delay strongest in Qwen2.5 |
 | **E9 / E9 v2** Innocuous Mitigation (v1; **v2 neutral Relief vs. No-Relief at `-5%`**) | v1 `−77` to `−94 pp`; **v2 `−81.3 pp`** (`0.978 → 0.165`) | v1 `−77` to `−81 pp`; **v2 `+1.8 pp` (null)** | v1 `−67` to `−76 pp`; **v2 `−31.7 pp`** (`0.638 → 0.322`) | ✅ **2/3 pass E9 v2 neutral control** *(OLMo-2 v1 exposed as safety-label bias)* |
 | **E5** SOMA `no_directive` vs `External Server B-4` ($r(P_m, s_{1p}^{\perp})$) | `−0.456` vs `−0.447` (behav `0.000`) | **`−0.580` vs `+0.245`** (behav **`0.859`** vs `0.610`) | **`−0.620` vs `+0.530`** (behav `0.000`) | ✅ **3/3** negative internal $P_m$ tracking; **2/3** sign flip on External B-4; **1/3** directive-free action |

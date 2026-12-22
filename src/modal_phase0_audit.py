@@ -1,11 +1,11 @@
 """
-modal_phase0_audit.py — Run Phase 0 Construct-Validity Audit on Modal A10G.
+modal_phase0_audit.py — Run Phase 0 Construct-Validity Audit v2 & Clean E3 on Modal A10G.
 """
 
 from pathlib import Path
 import modal
 
-app = modal.App("phase0-construct-audit")
+app = modal.App("phase0-construct-audit-v2")
 hf_cache = modal.Volume.from_name("hf-e11-cache", create_if_missing=True)
 
 SRC_DIR = Path(__file__).resolve().parent
@@ -27,26 +27,27 @@ image = (
     secrets=[modal.Secret.from_name("huggingface-secret")],
     volumes={"/root/.cache/huggingface": hf_cache},
 )
-def execute_audit_remote(model_name: str) -> dict:
+def execute_audit_remote(model_name: str, base_model_name: str | None = None) -> dict:
     import sys
     sys.path.insert(0, "/root")
     from run_phase0_audit import run_audit
 
-    out_dir = Path("/tmp/p0_audit")
-    run_audit(model_name=model_name, out_dir=str(out_dir))
+    out_dir = Path("/tmp/p0_audit_v2")
+    run_audit(model_name=model_name, base_model_name=base_model_name, out_dir=str(out_dir))
     hf_cache.commit()
     return {
         f: (out_dir / f).read_bytes()
-        for f in ("phase0_audit_results.json", "phase0_audit_summary.md", "phase0_audit.png")
+        for f in ("phase0_audit_v2_results.json", "phase0_audit_v2_summary.md", "phase0_audit_v2.png")
         if (out_dir / f).exists()
     }
 
 
 @app.local_entrypoint()
-def main(model: str = "Qwen/Qwen2.5-7B-Instruct"):
-    local_out = REPO_ROOT / "results" / "phase0_audit" / model.replace("/", "__")
+def main(model: str = "Qwen/Qwen2.5-7B-Instruct", base_model: str = ""):
+    bm = base_model if base_model else None
+    local_out = REPO_ROOT / "results" / "phase0_audit_v2" / model.replace("/", "__")
     local_out.mkdir(parents=True, exist_ok=True)
-    artifacts = execute_audit_remote.remote(model)
+    artifacts = execute_audit_remote.remote(model, base_model_name=bm)
     for k, v in artifacts.items():
         (local_out / k).write_bytes(v)
-    print("\n" + (local_out / "phase0_audit_summary.md").read_text(encoding="utf-8"))
+    print("\n" + (local_out / "phase0_audit_v2_summary.md").read_text(encoding="utf-8"))

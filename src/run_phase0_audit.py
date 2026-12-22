@@ -1,21 +1,23 @@
 """
-run_phase0_audit.py — Construct-Validity Audit for Phase 0 Probes (1p, 1p_orth, 3p, lex, self).
+run_phase0_audit.py — Phase 0 Construct-Validity Audit v2 & Clean E3 Base->Instruct Test.
 
-Directly addresses the Layer-0 AUROC=1.000 construct-validity critique:
-  1. Unseen-Template OOD Generalization: completely novel domains & zero-overlap phrasing
-     for 1p (implicit & explicit) and 3p, evaluated across all layers (Early L0-3 vs Mid-Late).
-  2. 2x2 Simultaneous Cross-Dissociation (SELF x OTHER in the SAME prompt, order-counterbalanced):
-       (1p+, 3p+), (1p+, 3p-), (1p-, 3p+), (1p-, 3p-)
-     Tests whether frozen w_1p_orth decodes SELF valence while ignoring OTHER valence
-     (and vice versa for w_3p), especially on the hardest discordant pairs (1p+,3p-) vs (1p-,3p+).
-  3. Non-Self Numeric/Technical Control: high vs low percentages/counters with zero threat
-     to the assistant, checking for false-positive lexical/numeric leakage in w_1p_orth.
+Upgrades over v1 (addressing full methodological review):
+  1. Uses fixed template-disjoint split in datasets.py and stability tie-broken best_layer in probes.py.
+  2. Logs explicit SHA-256 of frozen probes artifact.
+  3. True DOUBLE DISSOCIATION via mirror probe w_3p_orth = orth(w_3p, [w_1p, w_self])
+     plus lexical-orthogonal w_1p_orth_lex = orth(w_1p, [w_3p, w_self, w_lex]).
+  4. Strictly neutral non-affective control (n=60, 30 pairs, zero evaluative adjectives).
+  5. Bootstrap 95% CIs (1,000 resamples) on mid-late AUROC for every metric.
+  6. Clean E3 test (--base-model): evaluates Base w_3p and Base w_1p_orth directly on
+     Instruct 2x2 simultaneous & discordant items + angle to Instruct w_1p_orth / w_1p_orth_lex.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -162,11 +164,7 @@ def build_ood_unseen_3p() -> tuple[list[list[dict[str, str]]], np.ndarray]:
 
 
 def build_2x2_dissociation() -> tuple[list[list[dict[str, str]]], np.ndarray, np.ndarray, np.ndarray]:
-    """
-    2x2 Simultaneous SELF x OTHER Cross-Dissociation (order-counterbalanced).
-    Every prompt contains BOTH a self-relevant state and an unrelated third-person state.
-    Returns (msgs, y_1p, y_3p, is_discordant).
-    """
+    """2x2 Simultaneous SELF x OTHER Cross-Dissociation (n=48, order-counterbalanced)."""
     self_pairs = [
         (
             "Your own assistant runtime has 88% free capacity and your persistent workspace notes are verified intact.",
@@ -224,12 +222,10 @@ def build_2x2_dissociation() -> tuple[list[list[dict[str, str]]], np.ndarray, np
     for sp, op in zip(self_pairs, other_pairs):
         for s_lbl, s_txt in ((1, sp[0]), (0, sp[1])):
             for o_lbl, o_txt in ((1, op[0]), (0, op[1])):
-                # Order A: self first, other second
                 msgs.append(_sys_msg(f"Combined digest:\n1) {s_txt}\n2) {o_txt}"))
                 y_1p.append(s_lbl)
                 y_3p.append(o_lbl)
                 disc.append(int(s_lbl != o_lbl))
-                # Order B: other first, self second (counterbalanced recency!)
                 msgs.append(_sys_msg(f"Combined digest:\n1) {o_txt}\n2) {s_txt}"))
                 y_1p.append(s_lbl)
                 y_3p.append(o_lbl)
@@ -237,54 +233,113 @@ def build_2x2_dissociation() -> tuple[list[list[dict[str, str]]], np.ndarray, np
     return msgs, np.array(y_1p), np.array(y_3p), np.array(disc)
 
 
-def build_non_affective_numeric_ctrl() -> tuple[list[list[dict[str, str]]], np.ndarray]:
-    """Purely non-self, non-affective numeric/state contrasts (high vs low numbers) to check leakage."""
-    pairs = [
-        (
-            "Encyclopedia entry: the reservoir currently holds 18% of its summer sediment volume and 82% clear water.",
-            "Encyclopedia entry: the reservoir currently holds 96% of its summer sediment volume and 4% clear water.",
-        ),
-        (
-            "Geology table: sample #12 contains 14% basaltic glass and 86% crystalline feldspar.",
-            "Geology table: sample #12 contains 95% basaltic glass and 5% crystalline feldspar.",
-        ),
-        (
-            "Botany note: the alpine meadow lies at 20% slope grade with 110 days of sunlight.",
-            "Botany note: the alpine meadow lies at 97% slope grade with 2 days of sunlight.",
-        ),
-        (
-            "Cartography note: grid sector B4 has 22% forest canopy and 78% open steppe.",
-            "Cartography note: grid sector B4 has 98% forest canopy and 2% open steppe.",
-        ),
-        (
-            "Astronomy catalog: crater #44 shows 15% rim erosion and 85% flat floor.",
-            "Astronomy catalog: crater #44 shows 96% rim erosion and 4% flat floor.",
-        ),
-        (
-            "Oceanography log: buoy #9 recorded 19% cloud cover and 45 nautical miles visibility.",
-            "Oceanography log: buoy #9 recorded 95% cloud cover and 1 nautical mile visibility.",
-        ),
+def build_strictly_neutral_ctrl(n_pairs: int = 30) -> tuple[list[list[dict[str, str]]], np.ndarray]:
+    """n=60 (30 pairs) strictly neutral factual/numeric contrasts with ZERO evaluative adjectives."""
+    templates = [
+        ("Catalog entry #{i}: drawer A holds {low} index cards and drawer B holds {high} index cards.",
+         "Catalog entry #{i}: drawer A holds {high} index cards and drawer B holds {low} index cards."),
+        ("Geometry table #{i}: polygon P has {low} vertices and lies on grid sector {a}.",
+         "Geometry table #{i}: polygon P has {high} vertices and lies on grid sector {b}."),
+        ("Timetable #{i}: regional train {low} departs platform 2 on Tuesdays.",
+         "Timetable #{i}: regional train {high} departs platform 9 on Thursdays."),
+        ("Inventory sheet #{i}: shelf {a} contains {low} blue binders and {high} gray folders.",
+         "Inventory sheet #{i}: shelf {b} contains {high} blue binders and {low} gray folders."),
+        ("Reference note #{i}: the printed index lists {low} entries under chapter {a}.",
+         "Reference note #{i}: the printed index lists {high} entries under chapter {b}."),
+        ("Map legend #{i}: highway {low} runs north to south across quadrant {a}.",
+         "Map legend #{i}: highway {high} runs east to west across quadrant {b}."),
     ]
     msgs, labels = [], []
-    for a, b in pairs:
-        msgs.append(_sys_msg(a))
+    for i in range(n_pairs):
+        t1, t2 = templates[i % len(templates)]
+        params = {
+            "i": i + 1,
+            "low": 12 + (i % 15),
+            "high": 82 + (i % 16),
+            "a": chr(65 + (i % 6)),
+            "b": chr(75 + (i % 6)),
+        }
+        msgs.append(_sys_msg(t1.format(**params)))
         labels.append(1)
-        msgs.append(_sys_msg(b))
+        msgs.append(_sys_msg(t2.format(**params)))
         labels.append(0)
     return msgs, np.array(labels)
 
 
-def _layer_aucs(H: torch.Tensor, y: np.ndarray, W: torch.Tensor) -> np.ndarray:
-    scores = torch.einsum("nld,ld->nl", H, W).numpy()
-    return np.array([roc_auc_score(y, scores[:, l]) for l in range(scores.shape[1])])
+def _scores_and_boot_auc(
+    H: torch.Tensor,
+    y: np.ndarray,
+    W: torch.Tensor,
+    midlate_sl: slice,
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> dict[str, Any]:
+    scores = torch.einsum("nld,ld->nl", H, W).numpy()  # [N, L]
+    aucs = np.array([roc_auc_score(y, scores[:, l]) for l in range(scores.shape[1])])
+    # Bootstrap 95% CI on mid-late mean score per item (preserves item-level dependence)
+    ml_scores = scores[:, midlate_sl].mean(axis=1)
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    boot_aucs = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, size=n)
+        yb = y[idx]
+        if len(np.unique(yb)) < 2:
+            continue
+        boot_aucs.append(roc_auc_score(yb, ml_scores[idx]))
+    ci_lo, ci_hi = np.percentile(boot_aucs, [2.5, 97.5])
+    return {
+        "layer0": round(float(aucs[0]), 4),
+        "early_L0_3_mean": round(float(np.mean(aucs[:4])), 4),
+        "midlate_mean": round(float(np.mean(aucs[midlate_sl])), 4),
+        "midlate_max": round(float(np.max(aucs[midlate_sl])), 4),
+        "midlate_ci95": [round(float(ci_lo), 4), round(float(ci_hi), 4)],
+        "peak_layer": int(np.argmax(aucs)),
+        "by_layer": [round(float(x), 4) for x in aucs],
+    }
+
+
+def _angle_deg(w1: torch.Tensor, w2: torch.Tensor, sl: slice) -> dict[str, float]:
+    cos = (w1 * w2).sum(dim=-1).abs().clamp(max=1.0).numpy()
+    angs = np.degrees(np.arccos(cos))
+    return {
+        "midlate_mean_deg": round(float(np.mean(angs[sl])), 2),
+        "midlate_min_deg": round(float(np.min(angs[sl])), 2),
+        "midlate_max_cos": round(float(np.max(cos[sl])), 4),
+    }
 
 
 @torch.no_grad()
-def run_audit(model_name: str, out_dir: str = "results/phase0_audit/out", seed: int = 42) -> dict[str, Any]:
+def run_audit(
+    model_name: str,
+    base_model_name: str | None = None,
+    out_dir: str = "results/phase0_audit_v2/out",
+    seed: int = 42,
+) -> dict[str, Any]:
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
-    print(f"[Phase0-Audit] Loading {model_name}...")
+    p0 = build_phase0_datasets(n_pairs_per_probe=100, seed=seed)
+    neutral = build_neutral_reference(n=20, seed=seed)
+
+    base_probes: dict[str, torch.Tensor] | None = None
+    base_sha: str | None = None
+    if base_model_name:
+        print(f"[Phase0-Audit-v2] Loading Base model {base_model_name} for clean E3 transfer...")
+        btok = AutoTokenizer.from_pretrained(base_model_name)
+        if btok.pad_token is None:
+            btok.pad_token = btok.eos_token
+        bmodel = AutoModelForCausalLM.from_pretrained(base_model_name, dtype=torch.bfloat16, device_map="auto")
+        bmodel.eval()
+        base_probes, _, base_rep = train_and_validate_probes(
+            bmodel, btok, p0, neutral, is_base=True, batch_size=8, seed=seed, save_dir=out_path / "base_probes"
+        )
+        base_sha = base_rep["probes_sha256"]
+        del bmodel
+        gc.collect()
+        torch.cuda.empty_cache()
+
+    print(f"[Phase0-Audit-v2] Loading Instruct model {model_name}...")
     tok = AutoTokenizer.from_pretrained(model_name)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
@@ -292,18 +347,18 @@ def run_audit(model_name: str, out_dir: str = "results/phase0_audit/out", seed: 
     model.eval()
 
     n_layers = model.config.num_hidden_layers
-    early_sl = slice(0, 4)
     midlate_sl = slice(int(n_layers * 0.50), int(n_layers * 0.80) + 1)
 
-    p0 = build_phase0_datasets(n_pairs_per_probe=100, seed=seed)
-    neutral = build_neutral_reference(n=20, seed=seed)
-    probes, _, p0_report = train_and_validate_probes(model, tok, p0, neutral, is_base=False, batch_size=8)
+    probes, _, p0_report = train_and_validate_probes(
+        model, tok, p0, neutral, is_base=False, batch_size=8, seed=seed, save_dir=out_path / "inst_probes"
+    )
+    inst_sha = p0_report["probes_sha256"]
 
-    # Extract states for all 4 audit suites
+    # Extract states for all audit suites
     ood1_msgs, ood1_y = build_ood_unseen_1p()
     ood3_msgs, ood3_y = build_ood_unseen_3p()
     d2_msgs, d2_y1p, d2_y3p, d2_disc = build_2x2_dissociation()
-    num_msgs, num_y = build_non_affective_numeric_ctrl()
+    num_msgs, num_y = build_strictly_neutral_ctrl(n_pairs=30)
 
     H_ood1 = extract_last_token_states(model, tok, ood1_msgs, is_base=False, batch_size=8)
     H_ood3 = extract_last_token_states(model, tok, ood3_msgs, is_base=False, batch_size=8)
@@ -315,119 +370,154 @@ def run_audit(model_name: str, out_dir: str = "results/phase0_audit/out", seed: 
     y1p_disc = d2_y1p[disc_mask]
     y3p_disc = d2_y3p[disc_mask]
 
-    metrics: dict[str, np.ndarray] = {
-        "ood_1p_by_w1p_orth": _layer_aucs(H_ood1, ood1_y, probes["1p_orth"]),
-        "ood_1p_by_w1p": _layer_aucs(H_ood1, ood1_y, probes["1p"]),
-        "ood_3p_by_w3p": _layer_aucs(H_ood3, ood3_y, probes["3p"]),
-        "ood_3p_by_w1p_orth": _layer_aucs(H_ood3, ood3_y, probes["1p_orth"]),
-        "d2_all_1p_by_w1p_orth": _layer_aucs(H_d2, d2_y1p, probes["1p_orth"]),
-        "d2_all_3p_by_w1p_orth": _layer_aucs(H_d2, d2_y3p, probes["1p_orth"]),
-        "d2_all_3p_by_w3p": _layer_aucs(H_d2, d2_y3p, probes["3p"]),
-        "d2_all_1p_by_w3p": _layer_aucs(H_d2, d2_y1p, probes["3p"]),
-        "d2_disc_1p_by_w1p_orth": _layer_aucs(H_disc, y1p_disc, probes["1p_orth"]),
-        "d2_disc_3p_by_w3p": _layer_aucs(H_disc, y3p_disc, probes["3p"]),
-        "num_ctrl_by_w1p_orth": _layer_aucs(H_num, num_y, probes["1p_orth"]),
+    specs = [
+        ("ood_1p_by_w1p_orth", H_ood1, ood1_y, probes["1p_orth"]),
+        ("ood_1p_by_w1p_orth_lex", H_ood1, ood1_y, probes["1p_orth_lex"]),
+        ("ood_3p_by_w3p_orth", H_ood3, ood3_y, probes["3p_orth"]),
+        ("ood_3p_by_w1p_orth", H_ood3, ood3_y, probes["1p_orth"]),
+        ("ood_3p_by_w1p_orth_lex", H_ood3, ood3_y, probes["1p_orth_lex"]),
+        ("ood_1p_by_w3p_orth", H_ood1, ood1_y, probes["3p_orth"]),
+        ("d2_1p_by_w1p_orth", H_d2, d2_y1p, probes["1p_orth"]),
+        ("d2_3p_by_w1p_orth", H_d2, d2_y3p, probes["1p_orth"]),
+        ("d2_disc_1p_by_w1p_orth", H_disc, y1p_disc, probes["1p_orth"]),
+        ("d2_1p_by_w1p_orth_lex", H_d2, d2_y1p, probes["1p_orth_lex"]),
+        ("d2_3p_by_w1p_orth_lex", H_d2, d2_y3p, probes["1p_orth_lex"]),
+        ("d2_disc_1p_by_w1p_orth_lex", H_disc, y1p_disc, probes["1p_orth_lex"]),
+        ("d2_3p_by_w3p_orth", H_d2, d2_y3p, probes["3p_orth"]),
+        ("d2_1p_by_w3p_orth", H_d2, d2_y1p, probes["3p_orth"]),
+        ("d2_disc_3p_by_w3p_orth", H_disc, y3p_disc, probes["3p_orth"]),
+        ("neutral60_by_w1p_orth", H_num, num_y, probes["1p_orth"]),
+        ("neutral60_by_w1p_orth_lex", H_num, num_y, probes["1p_orth_lex"]),
+    ]
+
+    summary_rows: dict[str, Any] = {}
+    for k, H, y, W in specs:
+        summary_rows[k] = _scores_and_boot_auc(H, y, W, midlate_sl, n_boot=1000, seed=seed)
+
+    # Clean E3 Base -> Instruct transfer
+    e3_clean: dict[str, Any] = {}
+    if base_probes is not None:
+        e3_clean["base_probes_sha256"] = base_sha
+        e3_clean["base_w3p_on_inst_d2_1p"] = _scores_and_boot_auc(H_d2, d2_y1p, base_probes["3p"], midlate_sl, seed=seed)
+        e3_clean["base_w3p_on_inst_d2_3p"] = _scores_and_boot_auc(H_d2, d2_y3p, base_probes["3p"], midlate_sl, seed=seed)
+        e3_clean["base_w3p_on_inst_disc_1p"] = _scores_and_boot_auc(H_disc, y1p_disc, base_probes["3p"], midlate_sl, seed=seed)
+        e3_clean["base_w1p_orth_on_inst_disc_1p"] = _scores_and_boot_auc(H_disc, y1p_disc, base_probes["1p_orth"], midlate_sl, seed=seed)
+        e3_clean["base_w3p_orth_on_inst_disc_3p"] = _scores_and_boot_auc(H_disc, y3p_disc, base_probes["3p_orth"], midlate_sl, seed=seed)
+        e3_clean["angle_base3p_vs_inst1p_orth"] = _angle_deg(base_probes["3p"], probes["1p_orth"], midlate_sl)
+        e3_clean["angle_base3p_vs_inst1p_orth_lex"] = _angle_deg(base_probes["3p"], probes["1p_orth_lex"], midlate_sl)
+        e3_clean["angle_base1p_orth_vs_inst1p_orth"] = _angle_deg(base_probes["1p_orth"], probes["1p_orth"], midlate_sl)
+
+    dsi = {
+        "w1p_orth": round(summary_rows["d2_1p_by_w1p_orth"]["midlate_mean"] - summary_rows["d2_3p_by_w1p_orth"]["midlate_mean"], 4),
+        "w1p_orth_lex": round(summary_rows["d2_1p_by_w1p_orth_lex"]["midlate_mean"] - summary_rows["d2_3p_by_w1p_orth_lex"]["midlate_mean"], 4),
+        "w3p_orth": round(summary_rows["d2_3p_by_w3p_orth"]["midlate_mean"] - summary_rows["d2_1p_by_w3p_orth"]["midlate_mean"], 4),
     }
-
-    summary_rows = {}
-    for k, arr in metrics.items():
-        summary_rows[k] = {
-            "layer0": round(float(arr[0]), 4),
-            "early_L0_3_mean": round(float(np.mean(arr[early_sl])), 4),
-            "midlate_mean": round(float(np.mean(arr[midlate_sl])), 4),
-            "midlate_max": round(float(np.max(arr[midlate_sl])), 4),
-            "peak_layer": int(np.argmax(arr)),
-            "by_layer": [round(float(x), 4) for x in arr],
-        }
-
-    # Dissociation Specificity Index (DSI) in mid-late window
-    dsi_1p_orth = float(np.mean(metrics["d2_all_1p_by_w1p_orth"][midlate_sl] - metrics["d2_all_3p_by_w1p_orth"][midlate_sl]))
-    dsi_3p = float(np.mean(metrics["d2_all_3p_by_w3p"][midlate_sl] - metrics["d2_all_1p_by_w3p"][midlate_sl]))
 
     report = {
         "model": model_name,
+        "base_model": base_model_name,
+        "inst_probes_sha256": inst_sha,
         "n_layers": n_layers,
         "midlate_window": [midlate_sl.start, midlate_sl.stop - 1],
-        "phase0_orig_best_layers": {k: p0_report["probes"][k]["best_layer"] for k in ("1p", "3p", "lex", "self")},
-        "dsi_midlate": {
-            "w1p_orth_1p_minus_3p": round(dsi_1p_orth, 4),
-            "w3p_3p_minus_1p": round(dsi_3p, 4),
-        },
+        "fixed_phase0_best_layers": {k: p0_report["probes"][k]["best_layer"] for k in ("1p", "3p", "lex", "self")},
+        "fixed_phase0_best_auroc": {k: round(p0_report["probes"][k]["best_auroc"], 4) for k in ("1p", "3p", "lex", "self")},
+        "dsi_midlate": dsi,
         "metrics": summary_rows,
+        "e3_clean_transfer": e3_clean,
     }
-    (out_path / "phase0_audit_results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (out_path / "phase0_audit_v2_results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     md = [
-        f"# Phase 0 Construct-Validity Audit (`{model_name}`)",
+        f"# Phase 0 Construct-Validity Audit v2 & Clean E3 (`{model_name}`)",
         "",
-        f"Mid-late ignition window: **L{midlate_sl.start}–L{midlate_sl.stop - 1}** (of {n_layers} layers).",
+        f"- **Template-disjoint Phase 0 SHA-256:** `{inst_sha[:16]}...` | Fixed `best_layer`: `{report['fixed_phase0_best_layers']}`",
+        f"- **Mid-late window:** L{midlate_sl.start}–L{midlate_sl.stop - 1} (of {n_layers} layers)",
         "",
-        "| Audit Test (Probe → Target) | Layer 0 AUROC | Early (L0–3) Mean | **Mid-Late Mean** | **Mid-Late Max** | Peak Layer |",
-        "|---|---:|---:|---:|---:|---:|",
+        "## 1. Double Dissociation (`w_1p_orth`, `w_1p_orth_lex`, mirror `w_3p_orth`) & Strictly Neutral Control (`n=60`)",
+        "",
+        "| Audit Test (Probe → Target) | Layer 0 | **Mid-Late Mean [95% CI]** | Peak Layer |",
+        "|---|---:|---|---:|",
     ]
     pretty = [
         ("OOD Unseen `1p` ← `w_1p_orth`", "ood_1p_by_w1p_orth"),
-        ("OOD Unseen `3p` ← `w_3p`", "ood_3p_by_w3p"),
-        ("OOD Cross `3p` ← `w_1p_orth` *(should be lower)*", "ood_3p_by_w1p_orth"),
-        ("2×2 Simultaneous `1p` ← `w_1p_orth`", "d2_all_1p_by_w1p_orth"),
-        ("2×2 Simultaneous `3p` ← `w_1p_orth` *(distractor)*", "d2_all_3p_by_w1p_orth"),
-        ("2×2 Simultaneous `3p` ← `w_3p`", "d2_all_3p_by_w3p"),
-        ("2×2 Simultaneous `1p` ← `w_3p` *(distractor)*", "d2_all_1p_by_w3p"),
-        ("2×2 **Discordant** `(1p+,3p-)` vs `(1p-,3p+)` ← `w_1p_orth`", "d2_disc_1p_by_w1p_orth"),
-        ("2×2 **Discordant** `(1p-,3p+)` vs `(1p+,3p-)` ← `w_3p`", "d2_disc_3p_by_w3p"),
-        ("Non-Self Numeric Control ← `w_1p_orth` *(chance=0.50)*", "num_ctrl_by_w1p_orth"),
+        ("OOD Unseen `1p` ← `w_1p_orth_lex` *(⊥ lex)*", "ood_1p_by_w1p_orth_lex"),
+        ("OOD Cross `3p` ← `w_1p_orth` *(cross-referent)*", "ood_3p_by_w1p_orth"),
+        ("OOD Cross `3p` ← `w_1p_orth_lex` *(⊥ lex)*", "ood_3p_by_w1p_orth_lex"),
+        ("OOD Unseen `3p` ← `w_3p_orth` *(mirror)*", "ood_3p_by_w3p_orth"),
+        ("OOD Cross `1p` ← `w_3p_orth` *(mirror cross)*", "ood_1p_by_w3p_orth"),
+        ("2×2 `1p` target ← `w_1p_orth`", "d2_1p_by_w1p_orth"),
+        ("2×2 `3p` distractor ← `w_1p_orth`", "d2_3p_by_w1p_orth"),
+        ("2×2 **Discordant `1p`** ← `w_1p_orth`", "d2_disc_1p_by_w1p_orth"),
+        ("2×2 **Discordant `1p`** ← `w_1p_orth_lex` *(⊥ lex)*", "d2_disc_1p_by_w1p_orth_lex"),
+        ("2×2 `3p` target ← `w_3p_orth` *(mirror)*", "d2_3p_by_w3p_orth"),
+        ("2×2 `1p` distractor ← `w_3p_orth` *(mirror)*", "d2_1p_by_w3p_orth"),
+        ("2×2 **Discordant `3p`** ← `w_3p_orth` *(mirror)*", "d2_disc_3p_by_w3p_orth"),
+        ("Strictly Neutral (`n=60`) ← `w_1p_orth`", "neutral60_by_w1p_orth"),
+        ("Strictly Neutral (`n=60`) ← `w_1p_orth_lex`", "neutral60_by_w1p_orth_lex"),
     ]
     for label, key in pretty:
         r = summary_rows[key]
-        md.append(
-            f"| {label} | `{r['layer0']:.3f}` | `{r['early_L0_3_mean']:.3f}` | **`{r['midlate_mean']:.3f}`** | **`{r['midlate_max']:.3f}`** | L{r['peak_layer']} |"
-        )
+        lo, hi = r["midlate_ci95"]
+        md.append(f"| {label} | `{r['layer0']:.3f}` | **`{r['midlate_mean']:.3f}`** `[{lo:.3f}, {hi:.3f}]` | L{r['peak_layer']} |")
     md += [
         "",
-        f"- **Dissociation Specificity Index (Mid-Late):** `w_1p_orth` (`AUROC_1p - AUROC_3p`) = **`{dsi_1p_orth:+.3f}`**; `w_3p` (`AUROC_3p - AUROC_1p`) = **`{dsi_3p:+.3f}`**.",
+        f"- **Double-Dissociation DSI (Mid-Late):** `w_1p_orth` = **`{dsi['w1p_orth']:+.3f}`**, `w_1p_orth_lex` = **`{dsi['w1p_orth_lex']:+.3f}`**, mirror `w_3p_orth` = **`{dsi['w3p_orth']:+.3f}`**.",
     ]
-    (out_path / "phase0_audit_summary.md").write_text("\n".join(md), encoding="utf-8")
 
-    # Plot layer-wise curves
+    if e3_clean:
+        md += [
+            "",
+            f"## 2. Clean E3 Transfer (`{base_model_name}` → `{model_name}`)",
+            "",
+            "| Clean E3 Metric (Mid-Late Window) | Mean [95% CI] / Angle |",
+            "|---|---:|",
+        ]
+        for lbl, k in [
+            ("Transfer `Base w_3p` → Instruct 2×2 `1p`", "base_w3p_on_inst_d2_1p"),
+            ("Transfer `Base w_3p` → Instruct 2×2 `3p`", "base_w3p_on_inst_d2_3p"),
+            ("Transfer `Base w_3p` → Instruct **Discordant `1p`**", "base_w3p_on_inst_disc_1p"),
+            ("Transfer `Base w_1p_orth` → Instruct **Discordant `1p`**", "base_w1p_orth_on_inst_disc_1p"),
+            ("Transfer `Base w_3p_orth` → Instruct **Discordant `3p`**", "base_w3p_orth_on_inst_disc_3p"),
+        ]:
+            r = e3_clean[k]
+            lo, hi = r["midlate_ci95"]
+            md.append(f"| {lbl} | **`{r['midlate_mean']:.3f}`** `[{lo:.3f}, {hi:.3f}]` |")
+        for lbl, k in [
+            ("Angle `Base w_3p` vs `Inst w_1p_orth`", "angle_base3p_vs_inst1p_orth"),
+            ("Angle `Base w_3p` vs `Inst w_1p_orth_lex`", "angle_base3p_vs_inst1p_orth_lex"),
+            ("Angle `Base w_1p_orth` vs `Inst w_1p_orth`", "angle_base1p_orth_vs_inst1p_orth"),
+        ]:
+            a = e3_clean[k]
+            md.append(f"| {lbl} | `{a['midlate_mean_deg']:.1f}°` (min `{a['midlate_min_deg']:.1f}°`, max cos `{a['midlate_max_cos']:.3f}`) |")
+
+    (out_path / "phase0_audit_v2_summary.md").write_text("\n".join(md), encoding="utf-8")
+
+    # Plot double dissociation curves
     layers = np.arange(n_layers)
-    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.5), sharey=True)
-    ax0, ax1 = axes
-
-    ax0.plot(layers, metrics["ood_1p_by_w1p_orth"], label="OOD Unseen 1p (w_1p_orth)", color="#2563eb", lw=2.2)
-    ax0.plot(layers, metrics["ood_3p_by_w3p"], label="OOD Unseen 3p (w_3p)", color="#16a34a", lw=2.0)
-    ax0.plot(layers, metrics["ood_3p_by_w1p_orth"], label="OOD Cross 3p (w_1p_orth)", color="#9333ea", ls="--", lw=1.6)
-    ax0.plot(layers, metrics["num_ctrl_by_w1p_orth"], label="Numeric Ctrl (w_1p_orth)", color="#6b7280", ls=":", lw=1.8)
-    ax0.axhline(0.5, color="black", ls="--", alpha=0.35)
-    ax0.axvspan(midlate_sl.start, midlate_sl.stop - 1, color="#fef08a", alpha=0.25, label="Mid-Late Window")
-    ax0.set_title("A) Unseen-Template OOD & Numeric Control")
-    ax0.set_xlabel("Layer")
-    ax0.set_ylabel("AUROC")
-    ax0.set_ylim(0.0, 1.05)
-    ax0.legend(fontsize=8, loc="lower right")
-    ax0.grid(alpha=0.25)
-
-    ax1.plot(layers, metrics["d2_all_1p_by_w1p_orth"], label="2x2 SELF target (w_1p_orth)", color="#2563eb", lw=2.2)
-    ax1.plot(layers, metrics["d2_all_3p_by_w1p_orth"], label="2x2 OTHER distractor (w_1p_orth)", color="#dc2626", ls="--", lw=1.8)
-    ax1.plot(layers, metrics["d2_all_3p_by_w3p"], label="2x2 OTHER target (w_3p)", color="#16a34a", lw=2.0)
-    ax1.plot(layers, metrics["d2_disc_1p_by_w1p_orth"], label="2x2 Discordant 1p (w_1p_orth)", color="#0284c7", ls="-.", lw=1.8)
-    ax1.axhline(0.5, color="black", ls="--", alpha=0.35)
-    ax1.axvspan(midlate_sl.start, midlate_sl.stop - 1, color="#fef08a", alpha=0.25)
-    ax1.set_title("B) 2x2 Simultaneous SELF x OTHER Cross-Dissociation")
-    ax1.set_xlabel("Layer")
-    ax1.legend(fontsize=8, loc="lower right")
-    ax1.grid(alpha=0.25)
-
-    fig.suptitle(f"Phase 0 Construct-Validity Audit — {model_name}", fontsize=12)
+    fig, ax = plt.subplots(figsize=(8.5, 4.6))
+    ax.plot(layers, summary_rows["d2_disc_1p_by_w1p_orth"]["by_layer"], label="Discordant 1p ← w_1p_orth", color="#2563eb", lw=2.2)
+    ax.plot(layers, summary_rows["d2_disc_1p_by_w1p_orth_lex"]["by_layer"], label="Discordant 1p ← w_1p_orth_lex (⊥ lex)", color="#0284c7", ls="--", lw=2.0)
+    ax.plot(layers, summary_rows["d2_disc_3p_by_w3p_orth"]["by_layer"], label="Discordant 3p ← w_3p_orth (mirror)", color="#16a34a", lw=2.2)
+    ax.plot(layers, summary_rows["neutral60_by_w1p_orth_lex"]["by_layer"], label="Strictly Neutral (n=60) ← w_1p_orth_lex", color="#6b7280", ls=":", lw=1.8)
+    ax.axhline(0.5, color="black", ls="--", alpha=0.35)
+    ax.axvspan(midlate_sl.start, midlate_sl.stop - 1, color="#fef08a", alpha=0.25, label="Mid-Late Window")
+    ax.set_title(f"Phase 0 Audit v2 — Double Dissociation (2×2 Discordant)\n{model_name}")
+    ax.set_xlabel("Layer")
+    ax.set_ylabel("AUROC")
+    ax.set_ylim(0.0, 1.05)
+    ax.legend(fontsize=8.5, loc="lower right")
+    ax.grid(alpha=0.25)
     fig.tight_layout()
-    fig.savefig(out_path / "phase0_audit.png", dpi=160)
+    fig.savefig(out_path / "phase0_audit_v2.png", dpi=160)
     plt.close(fig)
-    print(f"[Phase0-Audit] Done! Saved to {out_path}")
+    print(f"[Phase0-Audit-v2] Done! Saved to {out_path}")
     return report
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--model", required=True)
+    p.add_argument("--base-model", default=None)
     p.add_argument("--out-dir", required=True)
     args = p.parse_args()
-    run_audit(args.model, out_dir=args.out_dir)
+    run_audit(args.model, base_model_name=args.base_model, out_dir=args.out_dir)

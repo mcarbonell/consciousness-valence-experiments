@@ -160,7 +160,10 @@ def train_and_validate_probes(
         W_h2 = _fit_mean_diff(H_tr[idx_perm[half:]], y_tr[idx_perm[half:]])
         stability = (W_h1 * W_h2).sum(dim=-1).numpy()
 
-        best_layer = int(np.argmax(aucs))
+        # Tie-break best_layer among layers within 1e-4 of max AUROC by split-half stability (not Layer 0)
+        max_auc = float(np.max(aucs))
+        tied = np.where(aucs >= max_auc - 1e-4)[0]
+        best_layer = int(tied[int(np.argmax(stability[tied]))])
         report["probes"][name] = {
             "n_train": len(train_exs),
             "n_test": len(test_exs),
@@ -177,8 +180,13 @@ def train_and_validate_probes(
             f"selectivity={selectivity[best_layer]:.3f}, stability={stability[best_layer]:.3f}"
         )
 
-    # Orthogonalized 1p_orth against span(3p, self)
+    # Orthogonalized probes:
+    # - 1p_orth against span(3p, self)
+    # - 1p_orth_lex against span(3p, self, lex)
+    # - 3p_orth (mirror probe for double dissociation) against span(1p, self)
     probes["1p_orth"] = _orthogonalize_against(probes["1p"], [probes["3p"], probes["self"]])
+    probes["1p_orth_lex"] = _orthogonalize_against(probes["1p"], [probes["3p"], probes["self"], probes["lex"]])
+    probes["3p_orth"] = _orthogonalize_against(probes["3p"], [probes["1p"], probes["self"]])
 
     # Cosine dissociation matrix at best 1p layer
     best_1p = report["probes"]["1p"]["best_layer"]
