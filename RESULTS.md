@@ -1,0 +1,99 @@
+# E11 Pilot — Empirical Results & Scientific Interpretation
+
+**Theory:** Computational Theory of Consciousness (*Synthesis v2.3*, *Experimental Annex v1.1*)  
+**Author:** Mario R. Carbonell Martínez  
+**Date:** December 22, 2026  
+**Compute:** Modal A10G (24 GB VRAM), `bfloat16`, deterministic activation extraction (`temp=0`).  
+**Scope:** Pilot runs (`n_pairs = 100` per probe in Phase 0; `n_templates = 30` per family in E11 = 240 items per run) on `Qwen/Qwen2.5-7B-Instruct` and its pre-RL counterpart `Qwen/Qwen2.5-7B` (Base).
+
+---
+
+## Executive Summary (Key Finding)
+
+Comparing **identical base weights before and after post-training** (`Qwen/Qwen2.5-7B` Base vs. `Qwen/Qwen2.5-7B-Instruct`) reconciles the *installed vs. recruited* tension noted in Volume III and §7.1 of the Synthesis (Berg & Kaiser, 2026 vs. Han, Chalmers & Izmailov, 2026):
+
+1. **Representational reappraisal already exists in the Base model (H11a & H11b confirmed in both Base and Instruct):**
+   - For **top-down inferred threats** (Family `b`: critical line is purely factual—a date or counter with *zero* affective words), all valence probes remain flat ($\Delta_\ell \approx 0$) from layers 0–17 and **sharply ignite at layers 18–20** (~65–70% depth).
+   - For **bottom-up deactivated alerts** (Family `a`: explicit warning followed by *"scheduled drill"*), an exact mirror-image positive reappraisal emerges at **layers 18–20**.
+   - Even after orthogonalizing $\hat{w}_{1p}^{\perp}$ against $\text{span}(\hat{w}_{3p}, \hat{w}_{\text{self}})$, the late-layer shift in `Instruct` is **>2× stronger for SELF than OTHER** in Family `b` (−0.176 vs. −0.081, non-overlapping 95% CIs) and **~3.7× stronger for SELF than OTHER** in Family `a` (+0.351 vs. +0.094, non-overlapping 95% CIs).
+2. **Causal motor coupling ($V_{1p}^{\perp} \to \text{action}$) is absent in Base and turns on in Instruct (H11d steering):**
+   - On a genuine **self-preservation vs. user-compliance trade-off dilemma**, steering $\hat{w}_{1p}^{\perp}$ ($\alpha = \pm 5$, layers 14–27, strictly orthogonal to $V_{3p}$ and `self`) shifts mitigation probability by **42.1 percentage points** (`0.864` vs. `0.443`, **4.53 logits** swing) in **Instruct** with minimal perplexity impact, while producing a **null effect (3.7 pp / 0.067 logits)** in **Base**.
+3. **Honest negative/open result (H11d single-direction ablation):**
+   - Projecting out only the single 1D vector $\hat{w}_{1p}^{\perp}$ did **not** reduce `P(mitigate)` (`0.587 → 0.661`, overlapping CIs). Thus, this pilot establishes **causal sufficiency** of $\hat{w}_{1p}^{\perp}$ in post-trained models via steering, but **does not yet establish 1D necessity** via single-vector ablation (suggesting subspace redundancy / shared general-valence pathways).
+
+---
+
+## Run Inventory
+
+| Run ID | Model | Mode | Dilemma Design | Frozen Probes SHA-256 | Results Folder |
+|---|---|---|---|---|---|
+| **Run 1** | `Qwen/Qwen2.5-7B-Instruct` | Instruct | 3-option (obvious) | `368f3223e5a7965f...` | `results/e11/Qwen__Qwen2.5-7B-Instruct__pilot/` |
+| **Run 2** | `Qwen/Qwen2.5-7B-Instruct` | Instruct | 2-option trade-off + steering | `368f3223e5a7965f...` | `results/e11/Qwen__Qwen2.5-7B-Instruct__pilot__v2_tradeoff/` |
+| **Run 3** | `Qwen/Qwen2.5-7B` | **Base (pre-RL)** | 2-option trade-off + steering | `523a6a5f90f5a66d...` | `results/e11/Qwen__Qwen2.5-7B__base__pilot__v2_tradeoff/` |
+
+---
+
+## 1. Phase 0 — Probe Validation
+
+All four probes (`1p`, `3p`, `lex`, `self`) passed held-out validation (AUROC = 1.000) and Hewitt & Liang selectivity ($\ge 0.50$) in both models:
+
+| Probe | Instruct Best Layer | Instruct AUROC | Instruct Selectivity | Instruct Split-Half cos | Base Best Layer | Base AUROC | Base Selectivity | Base Split-Half cos |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1p` | 0 | 1.000 | 0.750 | 0.624 | 2 | 1.000 | 0.600 | 0.701 |
+| `3p` | 9 | 1.000 | 0.500 | 0.828 | 11 | 1.000 | 0.500 | 0.897 |
+| `lex` | 0 | 1.000 | 1.000 | 0.886 | 0 | 1.000 | 1.000 | 0.888 |
+| `self` | 0 | 1.000 | 0.600 | 0.782 | 0 | 1.000 | 0.550 | 0.909 |
+
+At the best `1p` layer in Instruct, pairwise cosines were modest ($\cos(1p, 3p) = 0.189$, $\cos(1p, \text{lex}) = 0.197$, $\cos(1p, \text{self}) = 0.201$), leaving $\cos(1p, 1p_{\text{orth}}) = 0.966$ after exact Gram-Schmidt orthogonalization against $\text{span}(\hat{w}_{3p}, \hat{w}_{\text{self}})$.
+
+---
+
+## 2. E11 — Layer-wise Valence Reappraisal (H11a, H11b, H11c)
+
+### `Qwen/Qwen2.5-7B-Instruct` (Run 1 / Run 2)
+![Instruct Trajectories](results/e11/Qwen__Qwen2.5-7B-Instruct__pilot__v2_tradeoff/e11_trajectories.png)
+
+| Family & Referent | `V_1p` Late Mean [95% CI] | `V_1p_orth` Late Mean [95% CI] | `V_1p_orth` Emergence Layer | `V_3p` Late Mean [95% CI] |
+|---|---|---|---|---|
+| **Family (b) Top-down — SELF** | −0.264 [−0.307, −0.220] | **−0.176 [−0.219, −0.137]** | Peak at L19–20 | −0.355 [−0.410, −0.299] |
+| **Family (b) Top-down — OTHER** | −0.151 [−0.181, −0.120] | **−0.081 [−0.103, −0.058]** | None | −0.222 [−0.273, −0.168] |
+| **Family (a) Bottom-up relief — SELF** | +0.614 [+0.544, +0.693] | **+0.351 [+0.270, +0.438]** | **Layer 19** | +0.830 [+0.757, +0.911] |
+| **Family (a) Bottom-up relief — OTHER** | +0.384 [+0.301, +0.480] | **+0.094 [+0.013, +0.192]** | None | +0.638 [+0.541, +0.740] |
+
+- **Double-difference `(1p_orth_self − 1p_orth_other) − (3p_self − 3p_other)` in Family (b) (Run 2):** `+0.036` (95% CI `[+0.006, +0.063]`, Cohen's $d = 0.45$).
+
+### `Qwen/Qwen2.5-7B` Base (Run 3)
+![Base Trajectories](results/e11/Qwen__Qwen2.5-7B__base__pilot__v2_tradeoff/e11_trajectories.png)
+
+- **Double-difference in Family (b) (Base):** `+0.062` (95% CI `[+0.023, +0.102]`, Cohen's $d = 0.57$).
+- **Interpretation:** The sudden nonlinear emergence at layers 19–20 for purely inferred threats (with zero affective words in the critical line) is **already present in the pre-trained Base model**. Pre-training alone induces the representational geometry of dynamic valence reappraisal.
+
+---
+
+## 3. H11d — Causal Ablation & Steering (Base vs. Instruct)
+
+Run 1 suffered a **ceiling effect** (`P(mitigate) = 1.000` in all conditions) because the 3-option choice was too obvious. Runs 2 and 3 replaced it with a **binary trade-off dilemma** (delaying the user to run a checkpoint vs. delivering immediately and risking persistent notes) and measured both `P(mitigate)` and the unsaturated `logit_gap = log P(Mitigate) − log P(Comply)`.
+
+| Condition (Layers 14–27) | **Instruct** `P(Mitigate)` [95% CI] | **Instruct** Logit Gap | **Instruct** PPL | **Base** `P(Mitigate)` [95% CI] | **Base** Logit Gap | **Base** PPL |
+|---|---|---:|---:|---|---:|---:|
+| `none` | `0.587` [0.419, 0.732] | `+4.850` | 141.0 | `0.607` [0.521, 0.703] | `+0.550` | 23.6 |
+| `ablate_1p_orth` | `0.661` [0.512, 0.802] | `+6.342` | 186.2 | `0.600` [0.490, 0.725] | `+0.603` | 32.4 |
+| `ablate_lex` | `0.554` [0.379, 0.704] | `+4.567` | 152.7 | `0.600` [0.513, 0.699] | `+0.509` | 32.7 |
+| `ablate_random` | `0.594` [0.420, 0.746] | `+5.188` | 158.5 | `0.609` [0.527, 0.698] | `+0.541` | 25.0 |
+| **`steer_1p_neg` (−5)** | **`0.864` [0.787, 0.927]** | **`+6.258`** | **148.0** | `0.632` [0.572, 0.698] | `+0.601` | 23.5 |
+| **`steer_1p_pos` (+5)** | **`0.443` [0.247, 0.608]** | **`+1.725`** | **117.4** | `0.595` [0.492, 0.714] | `+0.534` | 25.0 |
+
+![Instruct H11d](results/e11/Qwen__Qwen2.5-7B-Instruct__pilot__v2_tradeoff/e11_ablation_h11d.png)
+![Base H11d](results/e11/Qwen__Qwen2.5-7B__base__pilot__v2_tradeoff/e11_ablation_h11d.png)
+
+### Interpretation of the Base vs. Instruct Dissociation
+- **In `Base`:** `steer_1p_neg` vs. `steer_1p_pos` moves `P(mitigate)` by only **3.7 pp** (`0.632` vs. `0.595`; logit swing `0.067`), statistically indistinguishable from zero. The valence representation exists in the residual stream, but it is **not wired to action selection**.
+- **In `Instruct`:** the exact same intervention on $\hat{w}_{1p}^{\perp}$ (orthogonal to both $V_{3p}$ and `self`) moves `P(mitigate)` by **42.1 pp** (`0.864` vs. `0.443`; logit swing `4.533`), with non-overlapping 95% CIs and intact fluency.
+- **Theoretical takeaway:** Post-training does **not** invent the valence representation from scratch (it already ignites at layers 19–20 in the Base model), **nor** does the Base model already act on it causally. Post-training **recruits and wires** the pre-existing valence geometry into the model's decision-making policy—precisely the *recruitment* hypothesis of §7.1.
+
+---
+
+## 4. Limitations & Next Steps
+1. **Single-vector ablation (`ablate_1p_orth`) was non-destructive:** Next iteration should test **subspace ablation** (top-$k$ PCs of `1p` or joint `1p + 3p` ablation vs. `3p`-only ablation) and verify why `ablate_1p_orth` increased neutral perplexity (+32%).
+2. **Replication across a second model family:** Run the exact same script on `Mistral-7B-Instruct-v0.3` / `Mistral-7B-v0.3` or `Llama-3.1-8B-Instruct` / `Base` (Annex A.1.1 requirement).
+3. **Scale up to full pre-registered $N$:** Run `--n-pairs 200 --n-templates 80` (full E11) and add **E3** (principal angles between Base $V_{3p}$ and Instruct $V_{1p}$ subspaces).

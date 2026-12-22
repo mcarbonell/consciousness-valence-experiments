@@ -1,0 +1,108 @@
+# Consciousness & Computational Valence Experiments
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Modal GPU Ready](https://img.shields.io/badge/Compute-Modal_GPU-green.svg)](https://modal.com/)
+
+**Mechanistic interpretability and causal intervention benchmarks for the *Computational Theory of Consciousness & Orphan Regulator* research program.**
+
+This repository contains reproducible protocols, frozen probe pipelines (SHA-256 verified), datasets, and empirical results (including negative/null findings) testing whether Large Language Models instantiate **self-referential functional valence ($V_{1p}$)**, **layer-wise dynamic reappraisal**, and **causal motor coupling** distinct from third-person affective modeling ($V_{3p}$) and lexical sentiment.
+
+- **Theoretical Framework:** [Empathy Alignment & Computational Valence](https://github.com/mcarbonell/empathy-alignment) ([Web Monograph](https://mcarbonell.github.io/empathy-alignment/))
+- **Memory Architecture (Informational Plant):** [SOMA — Sovereign Operative Memory Architecture](https://doi.org/10.5281/zenodo.19354872) (`soma-lite`)
+- **Detailed Empirical Report:** [RESULTS.md](RESULTS.md)
+
+---
+
+## Highlight Finding (Pilot E11 — Base vs. Instruct Dissociation)
+
+Testing **identical base weights before and after post-training** (`Qwen/Qwen2.5-7B` Base vs. `Qwen/Qwen2.5-7B-Instruct`) on **E11 (Layer-wise Valence Reappraisal)** and **H11d (Late-Layer Causal Steering & Ablation)** reveals a clean dissociation:
+
+1. **Representational reappraisal already exists in the Base model:** Purely inferred threats (critical line contains *zero* affective words—only a date or counter) stay flat ($\Delta_\ell \approx 0$) through layers 0–17 and **sharply ignite at layers 18–20** in both Base and Instruct. After Gram-Schmidt orthogonalization of $\hat{w}_{1p}^{\perp}$ against $\text{span}(\hat{w}_{3p}, \hat{w}_{\text{self}})$, the late-layer shift in Instruct is **>2× stronger for SELF than OTHER** on inferred threats and **~3.7× stronger for SELF than OTHER** on deactivated alerts.
+2. **Causal motor coupling ($V_{1p}^{\perp} \to \text{action}$) turns on with post-training:** On a binary self-preservation vs. user-compliance trade-off dilemma, steering $\hat{w}_{1p}^{\perp}$ ($\alpha = \pm 5$, layers 14–27) shifts mitigation choice probability by **42.1 percentage points (4.53 logits)** in **Instruct** (`0.864` vs. `0.443`, non-overlapping 95% CIs, intact fluency), while producing a **null effect (3.7 pp / 0.067 logits)** in **Base**.
+3. **Honest negative finding:** Single-vector 1D ablation of $\hat{w}_{1p}^{\perp}$ did *not* collapse `P(mitigate)` (`0.587 → 0.661`), showing causal sufficiency via steering but pointing to subspace redundancy for necessity tests.
+
+See full tables, confidence intervals, and trajectory plots in **[RESULTS.md](RESULTS.md)**.
+
+---
+
+## Experimental Roadmap
+
+| Experiment | Focus | Status |
+|---|---|---|
+| **Phase 0** | Four frozen probes (`1p`, `3p`, `lex`, `self`) + orthogonal `1p_orth`, Hewitt & Liang selectivity, 1,000 random-direction baseline | ✅ Implemented & validated (`Qwen2.5-7B` Base & Instruct) |
+| **E11 + H11d** | Layer-wise valence reappraisal (top-down inferred & bottom-up deactivated) + late causal steering/ablation | ✅ Pilot complete on `Qwen2.5-7B` (Base & Instruct); second-family replication next |
+| **E3** | Recruitment $V_{3p} \to V_{1p}$ (principal angles & transfer between Base and Instruct subspaces) | 🔜 Next |
+| **E8** | Intra-pass nonlinear ignition / commitment (sigmoid vs. linear ramp AIC/BIC) | 🔜 Planned |
+| **E1** | Flagship test: multiplicative $\text{Self-Model} \otimes V_{1p}$ subspace ablation & double dissociation | 🔜 Planned |
+| **E2 / E5 / E4** | Twin-agent closed-loop grounding, directive-free SOMA controls, and irreversibility scaling | 🔜 Planned |
+
+---
+
+## Repository Structure
+
+```text
+consciousness-valence-experiments/
+├── README.md
+├── RESULTS.md              # Full pilot results, plots, and honest interpretation
+├── LICENSE                 # MIT License
+├── requirements.txt
+├── src/
+│   ├── datasets.py         # Phase 0 minimal-pair & E11 stimulus generators
+│   ├── probes.py           # Probe training, selectivity, Gram-Schmidt orthogonalization, SHA-256 freezing
+│   ├── run_e11.py          # Layer-wise trajectories, bootstrap stats, H11d ablation/steering, plotting
+│   └── modal_runner.py     # Cloud GPU runner (Modal A10G + persistent HF cache)
+└── results/
+    └── e11/
+        ├── Qwen__Qwen2.5-7B-Instruct__pilot/
+        ├── Qwen__Qwen2.5-7B-Instruct__pilot__v2_tradeoff/
+        └── Qwen__Qwen2.5-7B__base__pilot__v2_tradeoff/
+```
+
+---
+
+## Quick Start
+
+### Option A: Run on Modal Cloud GPU (Recommended — ~2 min on A10G, ~$0.10/run)
+
+```bash
+pip install modal
+python -m modal setup
+
+# Fast pilot (100 pairs/probe, 30 templates/family)
+python -m modal run src/modal_runner.py --model Qwen/Qwen2.5-7B-Instruct --pilot --tag v2_tradeoff
+
+# Base model control (pre-RL)
+python -m modal run src/modal_runner.py --model Qwen/Qwen2.5-7B --is-base --pilot --tag v2_tradeoff
+
+# Full E11 run (200 pairs/probe, 80 templates/family)
+python -m modal run src/modal_runner.py --model Qwen/Qwen2.5-7B-Instruct
+```
+
+All JSON reports, Markdown summaries, and PNG figures are automatically downloaded into `results/e11/<model_slug>/`.
+
+### Option B: Run Locally (requires >= 16–24 GB GPU for 7B–8B models)
+
+```bash
+pip install -r requirements.txt
+python src/run_e11.py --model Qwen/Qwen2.5-7B-Instruct --n-pairs 100 --n-templates 30 --out-dir results/e11/local
+```
+
+---
+
+## Citation
+
+If you use these protocols, datasets, or findings, please cite:
+
+```bibtex
+@misc{carbonell2026experiments,
+  author = {Carbonell Mart{\'i}nez, Mario R.},
+  title  = {Consciousness and Computational Valence Experiments: Mechanistic Probes and Causal Interventions in Language Models},
+  year   = {2026},
+  url    = {https://github.com/mcarbonell/consciousness-valence-experiments}
+}
+```
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
