@@ -8,7 +8,9 @@
 
 This repository contains reproducible protocols, frozen probe pipelines (SHA-256 verified), datasets, and empirical results (including negative/null findings) testing whether Large Language Models instantiate **self-referential functional valence ($V_{1p}$)**, **layer-wise dynamic reappraisal**, and **causal motor coupling** distinct from third-person affective modeling ($V_{3p}$) and lexical sentiment.
 
-- **Theoretical Framework:** [Empathy Alignment & Computational Valence](https://github.com/mcarbonell/empathy-alignment) ([Web Monograph](https://mcarbonell.github.io/empathy-alignment/))
+- **Theoretical Synthesis (v2.4, ES):** [docs/teoria_conciencia_carbonell_sintesis.md](docs/teoria_conciencia_carbonell_sintesis.md)
+- **Experimental Annex & Pre-registration Protocols (v1.1, ES):** [docs/teoria_conciencia_carbonell_anexo_experimentos.md](docs/teoria_conciencia_carbonell_anexo_experimentos.md)
+- **Full Monograph:** [Empathy Alignment & Computational Valence](https://github.com/mcarbonell/empathy-alignment) ([Web Monograph](https://mcarbonell.github.io/empathy-alignment/))
 - **Memory Architecture (Informational Plant):** [SOMA — Sovereign Operative Memory Architecture](https://doi.org/10.5281/zenodo.19354872) (`soma-lite`)
 - **Detailed Empirical Report:** [RESULTS.md](RESULTS.md)
 
@@ -47,16 +49,19 @@ consciousness-valence-experiments/
 ├── RESULTS.md              # Full pilot results, plots, and honest interpretation
 ├── LICENSE                 # MIT License
 ├── requirements.txt
+├── docs/
+│   ├── teoria_conciencia_carbonell_sintesis.md           # Theory Synthesis (v2.4)
+│   └── teoria_conciencia_carbonell_anexo_experimentos.md # Experimental Annex (v1.1)
 ├── src/
 │   ├── datasets.py         # Phase 0 minimal-pair & E11 stimulus generators
 │   ├── probes.py           # Probe training, selectivity, Gram-Schmidt orthogonalization, SHA-256 freezing
-│   ├── run_e11.py          # Layer-wise trajectories, bootstrap stats, H11d ablation/steering, plotting
-│   └── modal_runner.py     # Cloud GPU runner (Modal A10G + persistent HF cache)
+│   ├── run_e11.py          # E11 layer-wise trajectories, bootstrap stats, H11d ablation/steering, plotting
+│   ├── run_e3.py           # E3 recruitment (Base V_3p -> Instruct V_1p principal angles & cross-transfer)
+│   ├── modal_runner.py     # Cloud GPU runner for E11 (Modal A10G + persistent HF cache)
+│   └── modal_e3.py         # Cloud GPU runner for E3 (Modal A10G + persistent HF cache)
 └── results/
-    └── e11/
-        ├── Qwen__Qwen2.5-7B-Instruct__pilot/
-        ├── Qwen__Qwen2.5-7B-Instruct__pilot__v2_tradeoff/
-        └── Qwen__Qwen2.5-7B__base__pilot__v2_tradeoff/
+    ├── e11/                # E11 runs (Qwen2.5-7B & OLMo-2-7B Base vs. Instruct)
+    └── e3/                 # E3 recruitment runs
 ```
 
 ---
