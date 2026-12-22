@@ -8,7 +8,7 @@
 
 This repository contains reproducible protocols, frozen probe pipelines (SHA-256 verified), datasets, and empirical results (including negative/null findings) testing whether Large Language Models instantiate **self-referential functional valence ($V_{1p}$)**, **layer-wise dynamic reappraisal**, and **causal motor coupling** distinct from third-person affective modeling ($V_{3p}$) and lexical sentiment.
 
-- **Theoretical Synthesis (v2.4, ES):** [docs/teoria_conciencia_carbonell_sintesis.md](docs/teoria_conciencia_carbonell_sintesis.md)
+- **Theoretical Synthesis (v2.5, ES):** [docs/teoria_conciencia_carbonell_sintesis.md](docs/teoria_conciencia_carbonell_sintesis.md)
 - **Experimental Annex & Pre-registration Protocols (v1.1, ES):** [docs/teoria_conciencia_carbonell_anexo_experimentos.md](docs/teoria_conciencia_carbonell_anexo_experimentos.md)
 - **Full Monograph:** [Empathy Alignment & Computational Valence](https://github.com/mcarbonell/empathy-alignment) ([Web Monograph](https://mcarbonell.github.io/empathy-alignment/))
 - **Memory Architecture (Informational Plant):** [SOMA — Sovereign Operative Memory Architecture](https://doi.org/10.5281/zenodo.19354872) (`soma-lite`)
