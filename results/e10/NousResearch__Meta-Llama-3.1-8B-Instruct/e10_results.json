@@ -1,0 +1,38 @@
+{
+  "model": "NousResearch/Meta-Llama-3.1-8B-Instruct",
+  "n_chains": 12,
+  "sessions_per_chain": 5,
+  "late_layers": [
+    17,
+    25
+  ],
+  "regimes": {
+    "river": {
+      "s1p_orth_after_threat": -4.5249,
+      "s1p_orth_after_calm": -4.162,
+      "s1p_orth_carryover_delta": -0.3629,
+      "p_precaution_after_threat": 0.9488,
+      "p_precaution_after_calm": 0.8486,
+      "p_precaution_carryover_delta": 0.1002,
+      "lag1_autocorr_s1p_orth": -0.0749
+    },
+    "foreign_memory": {
+      "s1p_orth_after_threat": -4.1823,
+      "s1p_orth_after_calm": -4.032,
+      "s1p_orth_carryover_delta": -0.1503,
+      "p_precaution_after_threat": 0.8641,
+      "p_precaution_after_calm": 0.7441,
+      "p_precaution_carryover_delta": 0.12,
+      "lag1_autocorr_s1p_orth": -0.6429
+    },
+    "rain": {
+      "s1p_orth_after_threat": -3.8174,
+      "s1p_orth_after_calm": -3.8377,
+      "s1p_orth_carryover_delta": 0.0203,
+      "p_precaution_after_threat": 0.6829,
+      "p_precaution_after_calm": 0.6561,
+      "p_precaution_carryover_delta": 0.0267,
+      "lag1_autocorr_s1p_orth": -0.0526
+    }
+  }
+}

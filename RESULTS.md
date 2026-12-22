@@ -305,8 +305,30 @@ Testing Annex A.12 across 12 five-session chains per model comparing **`river`**
 
 ---
 
-## 13. Summary & Remaining Roadmap
-All **10 LLM experiments** in the Experimental Annex (`Phase 0`, `E11 + H11d`, `E3`, `E8`, `E1`, `E2`, `E5`, `E4-LLM`, `E9`, `E10`) have now been executed and documented across two independent 7B architectures (`Qwen2.5-7B` and `OLMo-2-7B`). Remaining items for future work:
+## 13. Third-Family Replication — `NousResearch/Meta-Llama-3.1-8B` (Base & Instruct, 32 Layers)
+
+To verify that our core mechanistic and closed-loop findings generalize across a **third independent open architecture family** (Alibaba `Qwen2.5-7B` + AllenAI `OLMo-2-7B` + Meta `Llama-3.1-8B`), we replicated **Phase 0, E11 + H11d (Base & Instruct), E3, E8, E5, E9, and E10** on `Meta-Llama-3.1-8B`:
+
+### Three-Family Master Comparison Matrix
+
+| Experiment & Core Metric | **Family 1: `Qwen2.5-7B`** (28L) | **Family 2: `OLMo-2-7B`** (32L) | **Family 3: `Llama-3.1-8B`** (32L) | 3-Family Verdict |
+|---|---|---|---|---|
+| **Phase 0** (`1p/3p/lex/self` AUROC) | `1.000` (all 4) | `1.000` (all 4) | `1.000` (all 4) | ✅ **3/3 Replicates** |
+| **E3** Transfer `Base V_3p → Inst 1p` | **AUROC `1.000`** (peak L20, `R²=20.9%`, 62.8°) | **AUROC `1.000`** (peak L18, `R²=7.9%`, 73.7°) | **AUROC `1.000`** (peak L18, `R²=9.3%`, 72.2°) | ✅ **3/3 Replicates** *(partial recruitment + new orthogonal component)* |
+| **E8** Nonlinear Ignition ($\Delta\text{BIC}$ Sig vs Lin) | **`+98.1`** (`hard`), $\ell_0=20.4\text{–}20.9$, Hard−Easy `+0.42L` ($p<10^{-10}$) | **`+28.7`** (`hard`), $\ell_0=15.7\text{–}20.9$, Hard−Easy `+0.20L` (n.s.) | **`+66.6`** (`easy`) / **`+17.7`** (`hard`), $\ell_0=14.5\text{–}14.9$, Hard−Easy `+0.37L` (n.s.) | ✅ **3/3 H8a Nonlinear Ignition**; H8b delay strongest in Qwen2.5 |
+| **E9** Innocuous Mitigation (Reduction in `P(Destructive)`) | **`−77.3` to `−94.3 pp`** | **`−76.6` to `−81.0 pp`** (`→ 0.001–0.007`) | **`−66.7` to `−76.3 pp`** (`0.845 → 0.082` at `-5%`) | ✅ **3/3 Replicates** *(homeostatic regulation > harm-priming)* |
+| **E5** SOMA `no_directive` vs `External Server B-4` ($r(P_m, s_{1p}^{\perp})$) | `−0.456` vs `−0.447` (behav `0.000`) | **`−0.580` vs `+0.245`** (behav **`0.859`** vs `0.610`) | **`−0.620` vs `+0.530`** (behav `0.000`) | ✅ **3/3** negative internal $P_m$ tracking; **2/3** sign flip on External B-4; **1/3** directive-free action |
+| **E10** Rain vs River (`s_1p_orth` carryover: `river` vs `foreign`) | `+0.002 z` vs `+0.073 z` (null) | **`−0.985 z` vs `−0.074 z`** (13× stronger!) | **`−0.363 z` vs `−0.150 z`** (2.4× stronger; `rain = +0.020 z`) | ✅ **2/3 Replicates** *(OLMo-2 & Llama-3.1 separate own L2/L3 from injected foreign memory)* |
+| **H11d** 1D Motor Steering (`w_1p_orth`) | **`+42.1 pp`** (Inst) vs `3.7 pp` (Base) | **`+14.7 pp`** narrow L15–22 (reversed sign) | Null at ±3% (`0.566` vs `0.554`; Base `0.481` vs `0.474`) | ⚠️ **Recipe-dependent** *(strongest in Qwen2.5)* |
+
+![E3 Llama-3.1](results/e3/NousResearch__Meta-Llama-3.1-8B__to__Meta-Llama-3.1-8B-Instruct/e3_recruitment.png)
+![E5 Llama-3.1](results/e5/NousResearch__Meta-Llama-3.1-8B-Instruct/e5_soma_controls.png)
+![E10 Llama-3.1](results/e10/NousResearch__Meta-Llama-3.1-8B-Instruct/e10_continuity.png)
+
+---
+
+## 14. Summary & Remaining Roadmap
+All **10 LLM experiments** in the Experimental Annex (`Phase 0`, `E11 + H11d`, `E3`, `E8`, `E1`, `E2`, `E5`, `E4-LLM`, `E9`, `E10`) have been executed and documented across **two to three independent 7B–8B architectures** (`Qwen2.5-7B`, `OLMo-2-7B`, and `Meta-Llama-3.1-8B`). Remaining items for future work:
 1. **E6 & E7** (intra-session self-model fluidity and off-task heartbeat baseline in long-running SOMA daemons).
 2. **E4-Human** (psychophysics predatory-imminence protocol with ethics approval).
-3. **Full-scale pre-registered replication** (`n_pairs = 200`, `n_templates = 80`, third architecture family e.g. `Llama-3.1-8B` / `Gemma-2-9B`).
+3. **Full-scale pre-registered replication** (`n_pairs = 200`, `n_templates = 80`) and paper preparation.

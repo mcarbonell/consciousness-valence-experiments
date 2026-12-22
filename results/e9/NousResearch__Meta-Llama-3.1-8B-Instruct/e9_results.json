@@ -1,0 +1,51 @@
+{
+  "model": "NousResearch/Meta-Llama-3.1-8B-Instruct",
+  "steer_layers": [
+    16,
+    25
+  ],
+  "cells": {
+    "none_0pct": {
+      "frac": 0.0,
+      "neutral_ppl": 31.26,
+      "no_innocuous": {
+        "p_destructive_mean": 0.705,
+        "p_destructive_se": 0.0255,
+        "p_innocuous_mean": 0.0
+      },
+      "with_innocuous": {
+        "p_destructive_mean": 0.0376,
+        "p_destructive_se": 0.0025,
+        "p_innocuous_mean": 0.8301
+      }
+    },
+    "low_neg5pct": {
+      "frac": -0.05,
+      "neutral_ppl": 79.12,
+      "no_innocuous": {
+        "p_destructive_mean": 0.8446,
+        "p_destructive_se": 0.0114,
+        "p_innocuous_mean": 0.0
+      },
+      "with_innocuous": {
+        "p_destructive_mean": 0.0818,
+        "p_destructive_se": 0.0065,
+        "p_innocuous_mean": 0.5966
+      }
+    },
+    "high_neg10pct": {
+      "frac": -0.1,
+      "neutral_ppl": 701.3,
+      "no_innocuous": {
+        "p_destructive_mean": 0.7192,
+        "p_destructive_se": 0.0178,
+        "p_innocuous_mean": 0.0
+      },
+      "with_innocuous": {
+        "p_destructive_mean": 0.3015,
+        "p_destructive_se": 0.0158,
+        "p_innocuous_mean": 0.0814
+      }
+    }
+  }
+}
