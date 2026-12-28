@@ -165,3 +165,41 @@ Diseña una medida de `V3p` que no sea otra sonda de la misma `h_mid`: predicci�
 Si encuentras que algún resultado clave depende de una plantilla, de la posición del token o de una fuga de formato, dilo primero. Ese hallazgo vale más que una réplica exitosa.
 
 Fin del documento.
+
+
+---
+
+Revisión de la revisión
+
+---
+
+Es un buen revisor. Lo gordo que se me escapó es que **la ablación nunca borró lo que pretendía borrar**: después de ella la sonda seguía leyendo con 0,70-0,95. Estaba escrito en §7.1 y di la necesidad causal por «abierta» sin subrayar que ni siquiera se ha puesto a prueba. Tampoco miré si cuadraban el *logit gap* ni la perplejidad. Él, en cambio, pasa por alto la lluvia de E10 que no da cero en OLMo, y yo la pondría en su P0.
+
+Le discutiría dos cosas.
+
+**El *logit gap* no tiene por qué estar mal.** Si es la media por ítem de log P(mitigar) − log P(obedecer), no tiene que coincidir con el logit de la probabilidad media. Con un 59 % de ítems en +12 y un 41 % en −5 salen una probabilidad cercana a 0,59 y un gap medio de +5. Hay que mirar la distribución antes de llamarlo error, y si es bimodal eso ya es un hallazgo: el dilema no está en el filo para casi ningún ítem. La perplejidad de 141 sí es rara, porque en E1 y E9 ese mismo Qwen Instruct da unas 32. Sospecho que E11 la mide con otro texto u otro formato.
+
+**La ablación iterativa puede pasarse de frenada.** Si vas quitando direcciones hasta que la sonda cae al azar, puedes llevarte medio modelo por delante, y un control aleatorio del mismo rango no lo compensa, porque direcciones al azar suelen cargar muy poca varianza. Probaría LEACE, que borra de una vez toda la información linealmente legible de un concepto cambiando lo mínimo las activaciones, e igualaría el control por la magnitud de la perturbación. Ojo: las capas siguientes pueden reconstruir lo borrado, así que hay que comprobar la sonda también más arriba.
+
+Antes de cualquier réplica haría lo más barato de su lista: leer ejemplos crudos (su P0.5). Cinco por condición, a ojo. Si se adivina la etiqueta por la forma de la frase, muchas tablas cambian de significado, y eso lo puedes hacer tú sin tocar código.
+
+---
+
+Es una buena auditoría, y coincidimos en lo esencial: representación legible, papel causal abierto. Además vio cosas que yo pasé por alto: la PPL de 141, la mezcla de `P(SelfReg)` con acciones ejecutadas y las posibles fugas de formato tras los AUROC de 1,000. Esto último lo miraría primero, porque de esas sondas depende casi todo.
+
+Le corregiría tres cosas:
+
+- **El `logit_gap` puede no ser un error.** La media de las probabilidades no es la probabilidad de la media. Si unas plantillas dan +15 y otras -5, salen a la vez un P medio de 0,59 y un gap medio de +4,85. El IC tan ancho apunta a eso. Basta con mirar el histograma por ítem: si es bimodal, el problema es que el dilema está saturado en casi todas las plantillas.
+- **La ablación iterativa puede romper el modelo.** Si quitas dimensiones hasta que la sonda no lea nada, un cambio de conducta puede ser simple daño. Probaría LEACE, que borra la información lineal con una alteración mínima, y compararía con controles igualados en varianza eliminada, no solo en rango. Si no se logra borrar, el resultado es «no concluyente».
+- **Un nulo no prueba ausencia.** Para escribir «no hay V1p necesaria» hace falta un test de equivalencia con potencia suficiente. Y tres semillas aleatorias son pocas: en Qwen, una dirección al azar ya movió 19,8 pp.
+
+Y añadiría lo que falta:
+
+- La **persona ficticia persistente**, que para mí es el control decisivo.
+- La condición de calma de E10 y el techo de acciones de OLMo en E5.
+- Un matiz al «rastreo 3/3» de E5: en Qwen la correlación es casi igual con el servidor ajeno (-0,447) que con el propio (-0,456). Rastrea presión, no presión *propia*.
+
+Yo recortaría el plan: ejemplos crudos e histogramas, luego sondas corregidas con la persona ficticia, y solo si «propio» sobrevive, la ablación. Si no sobrevive, te ahorras el resto.
+
+Las citas no puedo comprobarlas desde aquí, así que esa parte de la auditoría la mantendría entera. ¿Tienes a mano cinco pares crudos de la sonda `1p`? Pégamelos y buscamos la fuga.
+
