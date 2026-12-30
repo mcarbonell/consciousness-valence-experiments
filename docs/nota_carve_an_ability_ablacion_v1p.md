@@ -56,3 +56,16 @@ En Transformers estándar (`Qwen`, `Llama`, `OLMo`), la invariancia a permutaci�
    - En `cmct`, el banco de microcolumnas es compartido ($\mathcal{O}(1)$ en caché L1) y la especialización reside en la **hoja cortical toroidal 2D** y en el **enrutado por contenido ($\alpha(u)$)** —más próximo a la anatomía real del neocórtex.
    - **Análogo de `carve-an-ability` en `cmct`:** la ablación focal de una capacidad o de $V_{1p}$ correspondería a enmascarar un **parche 2D contiguo de la hoja cortical** o intervenir sobre el router $\alpha(u)$, en lugar de apagar índices dispersos en FFNs monolíticos.
 
+---
+
+## 5. Referencia complementaria: doble disociación memoria vs. matemáticas (Hassam Gani, dic 2026)
+
+- **Fuente:** Hassam Gani (`@HassamAbdulGani`, Columbia / `@WeightLabsAI`, 29 dic 2026) · Hilo: `https://x.com/HassamAbdulGani/status/2137946445537849482` · Paper: `alphaxiv.org/abs/2612.doubl...` · Código y deltas (`safetensors`): `github.com/HassamGani/...`, `huggingface.co/HassamGani/...`, herramienta `weightlabs.ai/waiter`.
+- **Hallazgo principal (0 entrenamiento, 4 modelos: `Llama-3.1-8B`, `Qwen2.5-7B`, `Qwen2.5-14B`, `Mistral-7B-v0.3`):**
+  - **0 % de solapamiento** entre circuitos de memoria factual (capas iniciales/finales) y matemáticas (capas intermedias). En `Mistral-7B`, la separación es arquitectónica pura: memoria = 0 cabezas de atención (solo 2,5 % MLP), matemáticas = 0 neuronas MLP (solo 51 cabezas de atención).
+  - En `Llama-3.1-8B`: ablacionar memoria hunde TriviaQA (**70,5 % → 26,0 %**) mientras GSM8K **sube** (**80,7 % → 84,0 %**); ablacionar matemáticas (20 cabezas + 1 % MLP) hunde GSM8K (**80,7 % → 7,3 %**) manteniendo TriviaQA (**67,5 %**) y fluidez general (NLL ratio ~1,00, menos daño que ablaciones aleatorias del mismo tamaño).
+  - **Control continuo (*dimmer*):** escalar el circuito de **−25 % (*boost*) a 100 % (ablación)** degrada selectivamente sin efecto acantilado.
+- **Aplicación directa a E1 v3 y SOMA:**
+  - Adopta el **protocolo de doble disociación** (incluir **cabezas de atención + MLP**, no solo MLP, además de controles aleatorios en las mismas capas, curva *dimmer* −25 % → 100 % y NLL de prosa inglesa) para separar causalmente $V_{1p}$ y $V_{3p}$.
+  - El hecho de que vaciar memoria factual paramétrica *mejore* el razonamiento matemático en Llama respalda directamente la arquitectura **SOMA** (desacoplar motor de razonamiento fluido en pesos de memoria factual externa $L_2/L_3$).
+
